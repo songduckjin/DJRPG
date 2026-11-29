@@ -11,6 +11,20 @@ const floorOf = save => {
   const floor = Number(save?.dungeonFloor);
   return Number.isInteger(floor) && floor > 0 ? Math.min(DUNGEON_MAX_FLOOR, floor) : 0;
 };
+const recordFloorOf = row => {
+  const floor = Number(row?.dungeon_record_floor);
+  return Number.isInteger(floor) && floor > 0 ? Math.min(DUNGEON_MAX_FLOOR, floor) : 0;
+};
+/**
+ * 아직 `submit`되지 않은 클리어의 도전 기록을 다음 층 `start`가 덮어쓰지 않는 유예 시간(2026-11-29).
+ *
+ * 화면은 클리어 결과에서 바로 다음 층으로 넘어가므로, 세이브는 이미 `N층 클리어`라고 적혔는데 순위 기록은
+ * 아직 `N-1층`인 채로 `start(N+1)`이 먼저 도착할 수 있다. 그때 도전 기록(시드·시작 시각)을 덮어쓰면
+ * `submit(N)`이 검증할 근거가 사라져 `DUNGEON_NOT_STARTED`로 클리어가 사라지고, 세이브의 `dungeonFloor`가
+ * 기록+1로 잘려 이후 층까지 연쇄로 막힌다. 이 유예 안에서는 `pending`으로 답해 클라이언트가 클리어를 먼저
+ * 올리게 하고, 유예가 지나면(앱을 닫아 전송이 사라진 경우) 새 도전을 그대로 받는다 — 영구히 막지 않는다.
+ */
+export const DUNGEON_PENDING_MS = 30_000;
 const nameOf = (save,id) => typeof save?.name === 'string' && save.name.trim() ? save.name.slice(0,16) : id;
 // 상위 10명 + 내 기록. 동률이면 서버가 먼저 기록한 사람(먼저 깬 사람)이 위로 온다.
 async function standing(reader,id){
@@ -54,21 +68,36 @@ export async function dungeonOperation(db,id,input={},sid,now=Date.now(),schemaK
       // 두어, 화면을 다시 그렸다는 이유로 검증 시간이 초기화되거나 전투 난수가 바뀌지 않게 한다.
       const claimed = Number(input.floor);
       const floor = Number.isInteger(claimed) ? Math.min(DUNGEON_MAX_FLOOR, Math.max(1, claimed)) : Math.min(DUNGEON_MAX_FLOOR, floorOf(owner.save) + 1);
-      const existing = (await tx.execute({sql:'SELECT floor,started_at,seed FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]})).rows[0];
+      const existing = (await tx.execute({sql:'SELECT floor,started_at,updated_at,seed FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]})).rows[0];
       const sameFloor = Boolean(existing && Number(existing.floor) === floor);
+      // 아직 기록되지 않은 클리어(세이브는 그 층을 클리어했다고 적혀 있는데 순위 기록은 뒤처짐)가 방금 저장됐으면
+      // 그 도전 기록을 지키고 `pending`으로 답한다 — 클라이언트는 들고 있는 요약을 먼저 올린 뒤 다시 시작한다.
+      if(existing && !sameFloor && input.force !== true){
+        const pendingFloor = Number(existing.floor);
+        const savedAt = Date.parse(String(owner.character_updated_at ?? ''));
+        const fresh = Number.isFinite(savedAt) && now - savedAt < DUNGEON_PENDING_MS;
+        if(Number.isInteger(pendingFloor) && pendingFloor > 0 && pendingFloor <= DUNGEON_MAX_FLOOR
+          && floorOf(owner.save) === pendingFloor && recordFloorOf(owner) < pendingFloor && fresh)
+          return {started:false,pending:true,pendingFloor,floor,now};
+      }
       const startedAt = sameFloor ? Number(existing.started_at) : now;
       const storedSeed = sameFloor && Number.isSafeInteger(Number(existing.seed)) && existing.seed !== null ? Number(existing.seed) >>> 0 : undefined;
       const seed = storedSeed ?? randomSeed();
       await tx.execute({sql:'INSERT INTO djrpg_dungeon_attempts(account_id,floor,started_at,updated_at,seed) VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET floor=excluded.floor,started_at=excluded.started_at,updated_at=excluded.updated_at,seed=excluded.seed',args:[id,floor,startedAt,now,seed]});
       return {started:true,floor,startedAt,now,seed};
     }
-    const claim = floorOf(owner.save);
+    const savedFloor = floorOf(owner.save);
+    // 클리어한 층은 클라이언트가 함께 보낸다(2026-11-29). 예전에는 세이브의 `dungeonFloor`만 근거로 삼아,
+    // 저장 단계에서 `기록+1`로 잘린 뒤에는 검증된 전투가 있어도 한 층도 올릴 수 없었다(연쇄 실패).
+    // 층을 보내지 않는 예전 클라이언트는 지금까지처럼 세이브의 층을 쓴다.
+    const askedFloor = Number(input.floor);
+    const claim = Number.isInteger(askedFloor) ? Math.min(DUNGEON_MAX_FLOOR, Math.max(1, askedFloor)) : savedFloor;
     const row = (await tx.execute({sql:'SELECT cleared_floor,cleared_at FROM djrpg_dungeon_records WHERE account_id=?',args:[id]})).rows[0];
     const current = Math.max(0, Number(row?.cleared_floor ?? 0));
     let recorded = current;
     // 서버 리플레이가 요약까지 확인했는지 — 응답과 로그에 남긴다(작업 211).
     let verified = false;
-    if(claim===0){
+    if(savedFloor===0){
       // 계정 초기화처럼 세이브의 진행이 지워졌으면 순위 기록도 남기지 않는다.
       if(row)await tx.execute({sql:'DELETE FROM djrpg_dungeon_records WHERE account_id=?',args:[id]});
       await tx.execute({sql:'DELETE FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]});
@@ -104,7 +133,8 @@ export async function dungeonOperation(db,id,input={},sid,now=Date.now(),schemaK
         :'전투 기록이 서버 검증과 맞지 않습니다. 층에 다시 들어가 도전해 주세요.');
       // 최고층은 오르기만 하고, 같은 층을 다시 올리면 처음 기록한 시각을 그대로 둔다(동률 순서 보존).
       await tx.execute({sql:'INSERT INTO djrpg_dungeon_records VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET name=excluded.name,cleared_floor=excluded.cleared_floor,cleared_at=excluded.cleared_at,updated_at=excluded.updated_at',args:[id,nameOf(owner.save,id),claim,now,now]});
-      await tx.execute({sql:'DELETE FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]});
+      // 이 층의 도전 기록만 지운다 — 다음 층의 `start`가 이미 새 도전을 적어 두었을 수 있다.
+      await tx.execute({sql:'DELETE FROM djrpg_dungeon_attempts WHERE account_id=? AND floor=?',args:[id,claim]});
       recorded = claim;
       verified = verdict.verified;
     }

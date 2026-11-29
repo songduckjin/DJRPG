@@ -3,6 +3,15 @@
 > 최근 작업·PR·배포 기록만 둔다(최근 20건). 더 이전 기록은 `docs/archive/2026-11/WORKLOG-history.md`.
 > 새 기록은 맨 위에 `## YYYY-MM-DD · <담당> 작업 <번호> — <제목>` 형식으로 추가하고, 오래된 항목은 아카이브로 옮긴다.
 
+## 2026-11-29 · fks3997 작업 287 — 끝없는 던전 클리어가 반영되지 않던 버그
+
+- **기준·브랜치**: 최신 `origin/main`(`154e4dfb`)에서 `fix/endless-dungeon-clear-sync`.
+- **제보**: 덕진 님 "끝없는 던전 클리어가 반영 안 된다"(2026-11-29, 비서 경유).
+- **원인(실서버 코드로 재현)**: `djrpg_dungeon_attempts`는 계정당 **한 줄**이다. 클라이언트는 클리어 결과에서 바로 다음 층으로 넘어가므로, 이전 층 `submit`의 응답 전에 `begin(N+1)`이 도착하면 그 한 줄이 `N+1`로 덮인다. 이때 `submit(N)`은 `attempt.floor !== claim`으로 **`DUNGEON_NOT_STARTED`**가 되고, 예전 클라이언트는 그 오류에서 `begin(N)`을 다시 불러 **새 시드·새 시작 시각**을 깔았다 — 들고 있던 요약은 옛 시드 전투라 이후 재시도가 영영 `DUNGEON_SUMMARY_MISMATCH`가 된다. 게다가 `writeSave`가 세이브의 `dungeonFloor`를 `기록+1`로 자르므로(`server/save-guard.mjs`), 기록이 한 번 밀리면 이후 층 클리어도 모두 `DUNGEON_NOT_STARTED`/`OUT_OF_ORDER`로 연쇄 실패하고 로비는 같은 층에 머문다. 재현 스크립트(임시 DB + 실제 `dungeonOperation`·`writeSave`): 1층 클리어 → 저장 → `start(2)` → `submit(1)` = `DUNGEON_NOT_STARTED`, 이후 record 0·`save.dungeonFloor` 1로 고정.
+- **확인했지만 원인이 아니었던 것**: ① `claimDungeonRewards`가 보상을 먼저 세이브에 넣고 `flush`한 뒤 서버가 그 `owner.save`로 리플레이해 `DUNGEON_SUMMARY_MISMATCH`가 나는 구조 — 던전 보상은 금화·강화석·아이템뿐이라 전투 스탯(레벨·장비·스탯북)이 바뀌지 않는다. 1~10층 정상 흐름 시뮬레이션에서 모든 층 `stepDelta 0`·`digestMatch true`로 검증 통과(재현 안 됨). ② 순위 탭 재전송 누락 — 재전송 경로는 있었고, 실패 원인이 위 레이스였다.
+- **수정**: ① `src/game/dungeonLive.ts` — `begin()`이 **이전 층 클리어 전송(`submitting`)이 끝난 뒤** `start`를 보낸다(최대 10초). 서버가 `pending`으로 답하면 들고 있던 요약을 먼저 올리고 다시 시작하며, 3번째 시도는 `force`로 보낸다(교착 방지). `submit()`은 **클리어한 층을 함께 보내고** `Promise<boolean>`을 돌려주며, `DUNGEON_NOT_STARTED`에서 `begin`을 다시 부르지 않는다(새 시드가 요약을 깨뜨린다). 성공 응답의 `recorded`가 세이브보다 앞서면 `recordDungeonClear`로 세이브·로비를 맞추고 저장을 예약한다. ② `server/dungeon.mjs` — `start`는 "세이브는 `N`층 클리어인데 기록은 아직 `N-1`"이고 그 저장이 30초 이내(`DUNGEON_PENDING_MS`)면 도전 기록을 덮지 않고 `{pending:true,pendingFloor:N}`으로 답한다. 유예가 지나면(앱을 닫아 전송이 사라진 경우) 새 도전을 그대로 받고, `force:true`는 유예를 건너뛴다. `submit`은 `input.floor`(클라이언트가 클리어한 층)로 기록하고, 도전 기록 삭제를 `AND floor=?`로 좁혔다 — 저장 단계에서 세이브가 잘려도 검증된 클리어가 올라간다. ③ `src/ui/dungeonField.ts` — 전송이 실패하면 결과창의 "클리어 기록이 순위에 반영되었습니다"를 사실대로 정정한다.
+- **검증(로컬, Node 24.22.3)**: `npx tsc --noEmit` 통과, `npm run build` 통과(`dist/assets/index-9kehFuUk.js` 940.85kB). 신규 `tests/dungeon-clear-sync.test.mjs` **8/8** — 수정 전 코드(`git stash`)에서 **6건 실패**(레이스·유예·클라이언트 대기·pending 응답·NOT_STARTED 재시작·세이브 맞춤), 통과한 2건은 기존 계약 고정(클라이언트 층으로 기록·멱등 삭제)이다. 던전 테스트 9파일 **80/80**. 전체 `node --test tests/*.test.mjs`는 2 CPU라 5묶음(42·40·42·41·40파일)으로 나눠 실행 — **1,750건 중 1,745 통과·실패 5건**(`bag-mail-cap`·`blood-rage-aura`·`concurrency`·`common-codes`·`hawk-eye-wind`)은 `origin/main`(`154e4df`) 기준선과 **실패 이름 차집합 0**(신규 실패 0). 총 건수 1,750 = 기준선 1,742 + 이 작업 신규 8.
+- **남긴 것**: 실기 확인(던전 2층 이상 연속 클리어 → 로비·순위 반영, 다음 층으로 연타)은 덕진 님 몫이다. `main` 머지·운영 배포는 하지 않는다.
 ## 2026-11-29 · fks3997 — 전투력 랭킹 시스템(캐릭터별 현재 전투력 · 레일 `powerRank` 창)
 
 - **기준·브랜치**: `origin/feat/ui-rail-dungeon-v2`(`84bb2b4`, PR #406)에서 `feat/power-ranking`. **base를 #406으로 잡아 diff가 레일·던전 UI와 겹치지 않게** 했고, `main` 머지·운영 배포는 하지 않았다. 설계·합의는 `downloads/djrpg_cp_ranking_plan.md`(덕진 님·송정심 님 6가지 확정: 레일 4번째·캐릭터별·현재 전투력·조건부 UPSERT·시즌 초기화 포함·신규 파일 중심).

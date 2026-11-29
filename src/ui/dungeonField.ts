@@ -202,6 +202,8 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
     // `ui.world.save`로 들어가고, 강화석은 층 비례분 + 최초 클리어 보너스가 더해진다. 실패·시간 초과에는
     // `clearRewards()`가 undefined라 아무것도 들어가지 않는다.
     let receipt:DungeonRewardReceipt|undefined;
+    /** 클리어 기록 전송 — 실패하면 결과창의 "순위에 반영되었습니다" 문구를 사실대로 고친다(2026-11-29). */
+    let submitted:Promise<boolean>|undefined;
     if(battle.outcome==='clear'){
       const save=ui.world.save,rewards=battle.clearRewards();
       // 보스 업적은 모든 보스류 합산이다(작업 208) — 던전 5·10층 보스를 깨면 보스 처치 1회로 센다.
@@ -214,13 +216,19 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
       ui.dungeon.live?.rememberClear(floor,summary);
       if(ui.dungeon.clear(save,floor))ui.onSave();
       ui.renderStatus();ui.renderBagBadge();
-      void ui.dungeon.live?.submit(floor,summary);
+      submitted=ui.dungeon.live?.submit(floor,summary);
     }
     const box=get('.dungeon-battle-result');box.hidden=false;
     const record=battle.outcome==='clear'&&receipt?dungeonRewardMarkup(receipt):`<p>처치 ${battle.world.slain} / ${battle.targetCount} · ${Math.ceil(battle.elapsed)}초</p>`;
     const completed=battle.outcome==='clear'&&!canNext;
     const note=completed?`${DUNGEON_MAX_FLOOR+1}층 Coming Soon · 클리어 기록이 순위에 반영되었습니다.`:battle.outcome==='clear'?'획득한 보상은 계정에 저장되었습니다. · 클리어 기록이 순위에 반영되었습니다.':'보상은 클리어했을 때만 지급됩니다.';
-    box.innerHTML=`<div><small>끝없는 던전 · 제${floor}층</small><h2>${battle.outcome==='clear'?`${floor}층 클리어`:battle.outcome==='dead'?'도전에 실패했습니다':'시간이 종료되었습니다'}</h2>${record}<p>${canNext?`열린 길을 따라 ${floor+1}층으로 이동할 수 있습니다.`:completed?`${DUNGEON_MAX_FLOOR}층 정복을 완료했습니다. 더 깊은 던전은 준비 중입니다.`:'재도전하면 체력과 제한 시간이 초기화됩니다.'}</p>${completed?'<p class="dungeon-result-coming"><b>'+(DUNGEON_MAX_FLOOR+1)+'층</b> Coming Soon</p>':''}${canNext?`<button type="button" data-next>다음 층으로 · ${floor+1}층</button>`:''}${battle.outcome!=='clear'?'<button type="button" data-retry>다시 도전하기</button>':''}<button type="button" data-leave>나가기</button><small>${note}${ui.dungeon.live?.guest?' 게스트 기록은 순위에 오르지 않습니다.':''}</small></div>`;
+    box.innerHTML=`<div><small>끝없는 던전 · 제${floor}층</small><h2>${battle.outcome==='clear'?`${floor}층 클리어`:battle.outcome==='dead'?'도전에 실패했습니다':'시간이 종료되었습니다'}</h2>${record}<p>${canNext?`열린 길을 따라 ${floor+1}층으로 이동할 수 있습니다.`:completed?`${DUNGEON_MAX_FLOOR}층 정복을 완료했습니다. 더 깊은 던전은 준비 중입니다.`:'재도전하면 체력과 제한 시간이 초기화됩니다.'}</p>${completed?'<p class="dungeon-result-coming"><b>'+(DUNGEON_MAX_FLOOR+1)+'층</b> Coming Soon</p>':''}${canNext?`<button type="button" data-next>다음 층으로 · ${floor+1}층</button>`:''}${battle.outcome!=='clear'?'<button type="button" data-retry>다시 도전하기</button>':''}<button type="button" data-leave>나가기</button><small class="dungeon-result-note">${note}${ui.dungeon.live?.guest?' 게스트 기록은 순위에 오르지 않습니다.':''}</small></div>`;
+    // 전송이 실패했는데도 "반영되었습니다"라고 남겨 두면 화면이 거짓말을 한다 — 실패는 사실대로 알린다.
+    if(submitted&&!ui.dungeon.live?.guest)void submitted.then(ok=>{
+      if(ok||!box.isConnected)return;
+      const line=box.querySelector<HTMLElement>('.dungeon-result-note');
+      if(line)line.textContent='클리어와 보상은 계정에 저장되었습니다. 순위 반영은 다음 접속 때 다시 시도합니다.';
+    });
     const retry=field.querySelector<HTMLButtonElement>('[data-retry]');if(retry)retry.onclick=()=>resetBattle(floor);
     get<HTMLButtonElement>('[data-leave]').onclick=leave;
     if(canNext)get<HTMLButtonElement>('[data-next]').onclick=()=>{
