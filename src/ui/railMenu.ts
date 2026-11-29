@@ -46,7 +46,8 @@ export function toggleRailDrawer(ui: Interface): void {
  * 각 항목의 점·뱃지는 지금도 자기 자리(서랍 타일)에 그대로 있어서, 서랍을 열면 무엇 때문인지 보인다.
  */
 export function refreshRailDot(ui: Interface): void {
-  const dot = ui.root.querySelector<HTMLElement>('[data-rail-dot]');
+  // 테스트처럼 `querySelector`가 없는 최소 루트에서도 조용히 지나간다(점이 없으면 할 일도 없다).
+  const dot = ui.root.querySelector?.<HTMLElement>('[data-rail-dot]');
   if (!dot) return;
   const unread = hasUnreadNotices(ui.notices ?? [], ui.noticeSeen);
   let ready = false;
