@@ -3,6 +3,16 @@
 > 최근 작업·PR·배포 기록만 둔다(최근 20건). 더 이전 기록은 `docs/archive/2026-11/WORKLOG-history.md`.
 > 새 기록은 맨 위에 `## YYYY-MM-DD · <담당> 작업 <번호> — <제목>` 형식으로 추가하고, 오래된 항목은 아카이브로 옮긴다.
 
+## 2026-11-29 · 운영 배포 — 레일 A안·던전 UI v2(#406) · 전투력 랭킹(#408) · 끝없는 던전 클리어 동기화(#407) 통합
+
+- **배포**: 점검 ON [PR #409](https://github.com/songduckjin/DJRPG/pull/409)(`d371332`, `eta 2026-11-30T00:40:00+09:00`) → [#406](https://github.com/songduckjin/DJRPG/pull/406) 스쿼시 **`09e3189`** → [#408](https://github.com/songduckjin/DJRPG/pull/408) 스쿼시 **`6c94e67`** → [#407](https://github.com/songduckjin/DJRPG/pull/407) 스쿼시 **`a2da27c`** → 점검 OFF [PR #410](https://github.com/songduckjin/DJRPG/pull/410) **`d0a0c63`**. 실서버 `version.json` = 점검 ON 직후 **`d371332016a7`**(`builtAt` 14:47:10Z) → 통합 후 **`a2da27cd24dd`**(`builtAt` 15:13:28Z = 00:13 KST) → 점검 OFF 뒤 **`d0a0c63c415f`**(`builtAt` 15:15:46Z = 00:15 KST), `maintenance.json` `active:false`. 점검 화면 **23:47~00:16 KST(약 29분)**. 열어 둔 Draft `#401`(남성 전사 9번 프레임)은 건드리지 않았다.
+- **#408 base 재타깃**: `#406`이 `main`에 들어가면서 `feat/power-ranking`의 base를 `main`으로 바꾸자 GitHub이 `CONFLICTING`으로 판정했다 → 로컬에서 `origin/main`을 병합해 6파일 충돌을 해결(`src/ui/interface.ts`·`src/ui/modals/powerRankModal.ts`·`tests/{hud-bundle,rail-dungeon-ui}`는 #408 쪽 왕관 아이콘·서버 순위 표, `docs/{TASK,WORKLOG}.md`는 양쪽 기록 보존). 병합 결과 트리가 **`#408 트리 + maintenance.json`과 정확히 일치**함을 `git diff`로 확인한 뒤 ready·스쿼시.
+- **#407 통합**: `origin/main`을 병합. `src/ui/dungeonField.ts`는 자동 병합됐고 **양쪽 보존을 직접 검증**했다 — ① #406의 전장 HUD v2(`fieldHudMarkup`·`FieldHud`·`hud.setHp`·`hud.tickSkills`·`hud.leave`) ② #407의 `submitted:Promise<boolean>`와 전송 실패 시 `.dungeon-result-note`를 "순위 반영은 다음 접속 때 다시 시도합니다"로 고치는 블록. `docs/{TASK,WORKLOG}.md` 충돌은 양쪽 기록을 모두 남겨 해결.
+- **로컬 검증(통합 상태)**: `npx tsc --noEmit`·`npm run build` 통과(1m 6s). 전체 `tests/*.test.mjs` **204파일 1,686건 중 1,681 통과** — 실패 5건(`bag-mail-cap`·`blood-rage-aura`·`concurrency`·`common-codes`·`hawk-eye-wind`)은 `origin/main`(`d371332`) 기준선과 **동일 파일·동일 이름**(같은 51파일 묶음을 기준선에서도 돌려 실패 목록이 완전히 같음을 확인, `concurrency`는 부하에 흔들리는 기존 flaky) → **신규 실패 0**.
+- **점검 중 확인**: `/` 200 · `/api/account` 405 JSON(`METHOD_NOT_ALLOWED`) · `/api/power` 401 JSON(`INVALID_TOKEN` — 신규 엔드포인트가 운영 Functions에 배포됨).
+- **실서버 스모크**(점검 OFF 뒤, `https://djrpg.pages.dev`, 게스트, 이 세션 뷰포트 1920×993·게임 셸 540px): 레일 **6버튼 48×48**(캐릭터·우편함·던전·전투력 랭킹·`더보기`·상점, 랭킹 아이콘 `utility_power_rank.png`), `더보기` 서랍 **2×2**(공지 NEW·보상·업적·설정), 왕관 → `전투력 랭킹` 창(참가자 0명·`00:17 집계`·1~3위 배지·게스트 안내), 던전 허브 카드 2장(기록 칩·`›`, `입장` 알약 0), 끝없는 던전 로비(보상 패널·`도전하기` 겹침 0), `도전하기` → 전장 HUD v2(HP 115/140·`WAVE 1 / 3`·`처치 0 / 7`·`88초`·`+ 스킬 장착` 1칸·`?`), `나가기` → 로비 → 창 닫기 → **메인 사냥 재개**(HP 92→86), `window.__errs` **0건**. 스크린샷 `downloads/djrpg_live_smoke_2026-11-29/01_main.png`~`06_dungeon_field_hud.png`(대표 `downloads/djrpg_live_smoke_2026-11-29.png`).
+- **남긴 것**: ① 실계정 전투력 기록·순위 반영은 실계정 로그인이 필요해 미확인(게스트는 표에서 제외되는 설계) ② 이 브라우저 세션 뷰포트가 1920×993이라 **390×844 실측은 하지 못했다**(게임 셸이 540px 고정이라 레이아웃은 셸 기준으로 확인) ③ iOS 실기 확인(던전 2층 연속 클리어 → 순위 반영·다음 층 연타)은 덕진 님 몫 ④ 점검용 임시 브랜치 `chore/maint-406-408-407`·`chore/maint-off-406-408-407`는 삭제 권한이 없어 남아 있다.
+
 ## 2026-11-29 · fks3997 작업 287 — 끝없는 던전 클리어가 반영되지 않던 버그
 
 - **기준·브랜치**: 최신 `origin/main`(`154e4dfb`)에서 `fix/endless-dungeon-clear-sync`.
