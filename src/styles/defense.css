@@ -30,6 +30,20 @@
 .dungeon-back:active{background:#2c231f}
 
 /* ── 방어전 로비 ──────────────────────────────────────────────────────── */
+/* 규칙 5줄을 접어도 390×844 에서 본문이 3px 넘쳤고 360×640 에서는 86px 넘쳤다(2026-11-29)
+   — 아트 34 → 30%, 여백·글자를 한 단계 줄여 390에서는 스크롤 0, 작은 화면에서는 거의 다 보이게 한다. */
+.defense-lobby .dungeon-hero{flex:0 0 30%}
+.defense-lobby .dungeon-current{padding:6px 0 8px}
+.defense-lobby .dungeon-content p{margin:6px 0}
+.defense-lobby .dungeon-waves>div{padding:6px 2px}
+.defense-lobby .dungeon-tabs button{padding:8px}
+.defense-lobby .defense-rules{margin:6px 0 8px}
+@media (max-height:700px){
+  .defense-lobby .dungeon-hero{flex-basis:24%}
+  .defense-lobby .dungeon-current{gap:1px;padding:2px 0 6px}
+  .defense-lobby .dungeon-current h2{font-size:19px}
+  .defense-lobby .dungeon-current>strong{font-size:15px}
+}
 .defense-lobby .dungeon-current h2{letter-spacing:1px}
 .defense-lobby .dungeon-content{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:2px}
 .defense-lobby .dungeon-footer{flex:0 0 auto}

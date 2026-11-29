@@ -236,7 +236,8 @@ test('끝없는 던전 로비 — 본문만 스크롤하고 푸터는 자기 자
   assert.match(dungeonStyles, /\.dungeon-content\{[^}]*overflow-y:auto;overscroll-behavior:contain/, '본문 스크롤 + 고무줄 넘김 방지');
   assert.match(dungeonStyles, /\.dungeon-footer\{flex:0 0 auto;margin-top:auto;/, '푸터는 줄지 않고 남는 자리를 본문이 가져간다');
   assert.match(dungeonStyles, /\.dungeon-footer\{[^}]*border-top:1px solid #4d3d2b;background:linear-gradient/, '푸터에 경계선·배경');
-  assert.match(dungeonStyles, /\.endless-lobby \.dungeon-hero\{flex:0 0 30%\}/, '아트 34 → 30%');
+  assert.match(dungeonStyles, /\.endless-lobby \.dungeon-hero\{flex:0 0 28%\}/, '아트 34 → 28%');
+  assert.match(defenseStyles, /\.defense-lobby \.dungeon-hero\{flex:0 0 30%\}/, '방어전 로비도 아트를 줄인다');
   assert.match(dungeonModalSource, /<section class="dungeon-lobby endless-lobby"/, '끝없는 던전 로비에 자기 클래스');
   assert.match(dungeonModalSource, /자동 전투 · 보상은 계정에 저장 · 기록은 서버 순위에 반영/, '푸터 캡션 1줄');
 });
