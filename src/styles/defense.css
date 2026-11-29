@@ -4,18 +4,26 @@
 /* ── 던전 허브: 모드 카드 2개 ───────────────────────────────────────────── */
 .defense-hub .dungeon-body{gap:2px}
 .defense-hub-cards{display:grid;gap:10px;padding:6px 0 2px}
-.defense-hub-card{position:relative;display:grid;gap:4px;padding:14px 14px 12px;text-align:left;border:1px solid #7d6039;border-radius:7px;background:linear-gradient(160deg,#2b2220,#1b1615);color:#d9c6a6;box-shadow:inset 0 1px 0 #ffffff0d}
+/* 카드 = `썸네일 74×104 + 제목 줄(태그·NEW) + 한 줄 설명 + 기록 칩 + ›`(2026-11-29).
+   `입장` 알약은 없앴다 — 카드 전체가 버튼이고 `›`가 그 사실을 말한다. */
+.defense-hub-card{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;text-align:left;border:1px solid #7d6039;border-radius:7px;background:linear-gradient(160deg,#2b2220,#1b1615);color:#d9c6a6;box-shadow:inset 0 1px 0 #ffffff0d}
 .defense-hub-card:active{transform:translateY(1px)}
-.defense-hub-card strong{font-size:19px;color:#f0d49a;letter-spacing:.5px}
-.defense-hub-card p{margin:0!important;font-size:11px;line-height:1.55;color:#a99880}
-.defense-hub-card em{font-style:normal;font-size:11px;color:#bfa781}
-.defense-hub-card em b{color:#f2d79f}
-.defense-hub-card i{position:absolute;right:12px;bottom:12px;padding:5px 12px;border:1px solid #a3763f;border-radius:999px;background:#5d2b24;color:#f4d7a4;font-style:normal;font-size:12px;font-weight:700}
+.dh-thumb{width:74px;height:104px;border:1px solid #6f5839;border-radius:5px;overflow:hidden;background:#100c0b}
+.dh-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.dh-body{display:grid;gap:5px;min-width:0}
+.dh-title{display:flex;align-items:center;gap:6px;min-width:0}
+.dh-title strong{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:17.5px;color:#f0d49a;letter-spacing:.3px}
+.dh-tag{flex:none;padding:1px 7px;border-radius:999px;background:#4a3a27;color:#e2c48f;font-size:9.5px;font-style:normal;letter-spacing:.5px}
+.dh-new{flex:none;padding:1px 6px;border-radius:4px;background:#c0392b;color:#fff3dd;font-size:9px;font-style:normal;font-weight:700;letter-spacing:.5px}
+.dh-desc{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:10.5px;line-height:1.45;color:#a99880}
+.dh-record{justify-self:start;padding:2px 8px;border:1px solid #6b5334;border-radius:999px;background:#231a17;color:#c9ad80;font-size:10px;font-style:normal;white-space:nowrap}
+.dh-record b{color:#f2d79f;font-size:11px}
+.dh-go{display:grid;place-items:center;width:30px;height:30px;border:1px solid #8a6d42;border-radius:50%;background:#33241d;color:#f0d29b;font-size:16px;font-style:normal;line-height:1}
 .defense-hub-card.is-new{border-color:#c08a3f;background:linear-gradient(160deg,#3a2721,#201917);box-shadow:inset 0 1px 0 #ffffff12,0 0 18px #b4762b33}
-.defense-hub-tag{justify-self:start;padding:1px 8px;border-radius:999px;background:#4a3a27;color:#e2c48f;font-size:10px;letter-spacing:1px}
-.defense-hub-card.is-new .defense-hub-tag{background:#6c301f;color:#ffd9a1}
-.defense-hub-new{position:absolute;right:12px;top:12px;padding:1px 7px;border-radius:4px;background:#c0392b;color:#fff3dd;font-size:9px;font-weight:700;letter-spacing:1px}
-.defense-hub-note{margin:4px 0 0!important;font-size:10px;line-height:1.5;color:#94826c;text-align:center}
+.defense-hub-note{margin:2px 0 0!important;font-size:10px;line-height:1.5;color:#94826c;text-align:center}
+/* 허브 모달은 내용 높이에 맞춘다(2026-11-29) — 아트 232px + 카드 2장 + 안내 1줄. */
+.defense-hub{height:auto;max-height:min(790px,calc(100dvh - 26px))}
+.defense-hub .dungeon-hero{flex:0 0 calc(232 * var(--u))}
 
 /* ── 로비 공통: 허브로 돌아가는 버튼 ───────────────────────────────────── */
 .dungeon-back{align-self:flex-start;margin:2px 0 0;padding:4px 10px;border:1px solid #6b563c;border-radius:999px;background:#1f1917;color:#c3ad8b;font-size:11px}
@@ -26,7 +34,14 @@
 .defense-lobby .dungeon-content{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:2px}
 .defense-lobby .dungeon-footer{flex:0 0 auto}
 .defense-lobby .dungeon-current{flex:0 0 auto}
-.defense-rules{display:grid;gap:3px;margin:8px 0 10px;padding:9px 10px;list-style:none;border:1px solid #57422f;border-radius:6px;background:#1e1817;font-size:11px;line-height:1.5;color:#a99880}
+.defense-rules{display:grid;gap:0;margin:8px 0 10px;padding:0;border:1px solid #57422f;border-radius:6px;background:#1e1817;font-size:11px;line-height:1.5;color:#a99880}
+/* 규칙 5줄은 접어 둔다(2026-11-29) — 147px 상자가 36px 요약 줄이 되어 스크롤 없이 다 보인다. */
+.defense-rules>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;color:#d8c19a;font-weight:600;cursor:pointer;list-style:none}
+.defense-rules>summary::-webkit-details-marker{display:none}
+.defense-rules .fold{flex:none;font-size:10px;color:#a48f72;font-weight:400}
+.defense-rules .fold-close,.defense-rules[open] .fold-open{display:none}
+.defense-rules[open] .fold-close{display:inline}
+.defense-rules ul{display:grid;gap:3px;margin:0;padding:0 10px 9px;list-style:none}
 .defense-rules b{color:#e6c992}
 .defense-rank-heading,.defense-rank-row{grid-template-columns:34px 1fr 66px 86px}
 .defense-rank-row span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -37,9 +52,7 @@
 .defense-field .defense-trail{position:absolute;z-index:2;width:0;border-left:2px dotted #e8d5a94d;transform:translateX(-1px);pointer-events:none;transition:left .08s linear,top .08s linear,height .08s linear;mask-image:linear-gradient(#0000,#000 22%,#0006)}
 .defense-stage-banner{position:absolute;z-index:6;left:0;right:0;top:34%;text-align:center;font-size:30px;font-weight:800;letter-spacing:3px;color:#f6d79f;text-shadow:0 3px 14px #000,0 0 26px #d79a3a66;opacity:0;transform:scale(.86);transition:opacity .25s ease,transform .25s ease;pointer-events:none}
 .defense-stage-banner.is-show{opacity:1;transform:scale(1)}
-.defense-battle-hud .dungeon-battle-record{justify-content:space-between}
-.defense-battle-hud .dungeon-battle-record>span{font-size:10px;color:#c8b191}
-.defense-battle-hud .dungeon-hp{margin-top:2px}
+.defense-battle-hud .fx-chip{font-size:10.5px}
 .defense-field .dungeon-battle-result>div{width:min(368px,100%)}
 .defense-result-record{margin:6px 0!important;color:#e8c88e!important}
 .defense-result-items{display:grid;gap:4px;max-height:132px;overflow-y:auto;margin:6px 0;padding:0;list-style:none;text-align:left}
@@ -50,8 +63,10 @@
 .defense-result-note{font-size:10px!important;color:#a89273!important}
 
 @media (max-height:700px){
-  .defense-hub-card{padding:11px 12px 10px}
-  .defense-hub-card strong{font-size:17px}
-  .defense-hub-card p{font-size:10px}
+  .defense-hub-card{padding:8px 9px;gap:8px}
+  .defense-hub .dungeon-hero{flex-basis:calc(180 * var(--u))}
+  .dh-thumb{width:62px;height:88px}
+  .dh-title strong{font-size:16px}
+  .dh-desc{font-size:10px;-webkit-line-clamp:1}
   .defense-stage-banner{font-size:24px}
 }

@@ -10,6 +10,7 @@ import type { World } from '../game/world';
 import { cancelSkillSelection, pressSkillSlot } from './skillLoadout';
 import { dismissBagDetail, positionBagDetail } from './bagDetail';
 import { dismissEquippedDetail, positionEquippedDetail } from './equippedDetail';
+import { closeRailDrawer, railDrawerOpen, toggleRailDrawer } from './railMenu';
 
 /** 하단 `공격` 버튼과 스킬 슬롯 3칸을 만든다 — 공격은 누르고 있는 동안 계속 나간다. */
 export function mountActionPad(ui: Interface, world: World): void {
@@ -35,13 +36,17 @@ export function mountActionPad(ui: Interface, world: World): void {
 
 /** 창을 여닫는 입력 — 메뉴 버튼, 바깥 누르기, Esc, 창 크기 변화, 안쪽 스크롤. */
 export function bindPanelInput(ui: Interface): void {
+  // 오른쪽 레일 `더보기` 서랍 — 버튼이 자기 자신이고, 안쪽 타일은 아래 `[data-modal]` 위임이 잡는다.
+  ui.root.querySelector<HTMLButtonElement>('[data-rail-drawer]')?.addEventListener('click', () => toggleRailDrawer(ui));
   ui.root.querySelectorAll<HTMLButtonElement>('[data-modal]').forEach(button => button.onclick = () => {
     cancelSkillSelection.call(ui);
+    closeRailDrawer(ui);
     ui.open(button.dataset.modal as Modal);
   });
   // 스킬·가방에서 띄운 상세 패널은 그 바깥을 누르면 접힌다 — 상세 패널의 스크롤은 건드리지 않는다.
   ui.root.addEventListener('pointerdown', event => {
     const target = event.target as HTMLElement;
+    if (!target.closest('.rail-drawer, [data-rail-drawer]')) closeRailDrawer(ui);
     if (ui.equippedSlot && !target.closest('.equipped-detail, .equipment-slot')) dismissEquippedDetail(ui);
     if (ui.selected && !target.closest('.bag-detail-overlay, .bag-item')) dismissBagDetail(ui);
   }, true);
@@ -55,5 +60,5 @@ export function bindPanelInput(ui: Interface): void {
     if (ui.openModal === 'worldBoss' && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); ui.open(null); }
   });
   ui.modal.addEventListener('click', event => { if (event.target === ui.modal) ui.open(null); });
-  window.addEventListener('keydown', event => { if (event.key === 'Escape') { cancelSkillSelection.call(ui); ui.open(null); } });
+  window.addEventListener('keydown', event => { if (event.key === 'Escape') { if (railDrawerOpen(ui)) { closeRailDrawer(ui); return; } cancelSkillSelection.call(ui); ui.open(null); } });
 }

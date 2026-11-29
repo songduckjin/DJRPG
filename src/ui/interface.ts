@@ -54,30 +54,43 @@ const navIcons = {
 };
 
 /**
- * 오른쪽 아이콘 레일(`.utility-nav`)의 버튼 — 위에서부터 `캐릭터`·`공지사항`·`설정`·`우편함`·`보상`·`업적`·`던전`.
- * 상점(`.shop-entry`)은 그림이 달라서 생성자에서 따로 덧붙인다.
+ * 오른쪽 아이콘 레일(`.utility-nav`) — 대장님·송정심 님 양측 최종 확정 **A안**(2026-11-29).
+ * 위에서부터 상시 4개(`캐릭터`·`우편함`·`던전`·`전투력 랭킹`) → 구분선 → `더보기(···)` → `상점`.
+ * `공지사항`·`보상`·`업적`·`설정`은 `더보기` 서랍(2×2 타일)으로 옮겼다 — 레일 높이가 395 → 292px로
+ * 줄어 전장 오른쪽을 덜 가리고, 랭킹까지 넣어도 예전 세로 기둥보다 짧다.
  *
  * `캐릭터`는 사용자 요청("캐릭터 전환버튼은 오른쪽 아이콘 추가")으로 생긴 자리다 — 예전에는 LV 배지를
  * 눌러 `캐릭터 선택`을 열었는데, LV 배지는 이제 `상세 스탯`을 열므로 전환 입구를 여기로 옮겼다.
- * `공지사항`은 대장님 확정 1안(2026-11-22)으로 캐릭터 바로 아래에 넣었다 — 읽지 않은 공지가 있을 때만
- * 붉은 `NEW` 뱃지를 띄운다.
+ * `전투력 랭킹`(`powerRank`)은 송정심 님 측 랭킹 PR이 붙을 자리다 — 전용 아이콘이 아직 없어 트로피
+ * (`utility_achievements.png`)를 임시로 쓰고, 지금은 `준비 중` 빈 창을 연다(`modals/powerRankModal.ts`).
+ *
+ * 서랍 항목도 `data-modal`을 그대로 쓰므로 `interfaceControls`의 일괄 위임이 잡는다 — 그래서 서랍을
+ * **초기 셸에 함께** 렌더한다(나중에 만들면 위임이 붙지 않는다).
  */
 const railEntries = [
   { modal: 'characters', label: '캐릭터' },
-  { modal: 'notice', label: '공지사항' },
-  { modal: 'settings', label: '설정' },
   { modal: 'mail', label: '우편함' },
+  { modal: 'dungeon', label: '던전' },
+  { modal: 'powerRank', label: '전투력 랭킹', icon: 'utility_achievements' }
+] as const;
+/** `더보기` 서랍(2×2 타일) — 공지·보상·업적·설정은 여전히 한 번 더 누르면 열린다(집계 점이 그 대가를 알린다). */
+const railDrawerEntries = [
+  { modal: 'notice', label: '공지사항' },
   { modal: 'rewards', label: '보상' },
   { modal: 'achievements', label: '업적' },
-  { modal: 'dungeon', label: '던전' }
+  { modal: 'settings', label: '설정' }
 ] as const;
-/** 새 소식 점(`data-utility-dot`)을 다는 레일 버튼 — `utilityModal`이 이 이름으로 찾아 켜고 끈다. */
+/** 새 소식 점(`data-utility-dot`)을 다는 버튼 — `utilityModal`이 이 이름으로 찾아 켜고 끈다(서랍 항목 포함). */
 const railDotModals = new Set<string>(['mail', 'rewards', 'achievements']);
-/** 붉은 `NEW` 글자 뱃지를 다는 레일 버튼 — 공지사항(2026-11-22, 1안). `noticeRailBadge`가 찾아 켜고 끈다. */
+/** 붉은 `NEW` 글자 뱃지를 다는 버튼 — 공지사항(2026-11-22, 1안). `noticeRailBadge`가 찾아 켜고 끈다. */
 const railNewBadgeModals = new Set<string>(['notice']);
-const railMarkup = (): string => railEntries.map(({ modal, label }) => `<button type="button" data-modal="${modal}" aria-label="${label}" title="${label}"><img src="/assets/icons/utility_${modal}.png" alt="">${railDotModals.has(modal) ? `<i data-utility-dot="${modal}" hidden></i>` : ''}${railNewBadgeModals.has(modal) ? `<b class="notice-new-badge" data-notice-badge="${modal}" hidden></b>` : ''}</button>`).join('');
+type RailEntry = { modal: string; label: string; icon?: string };
+const railBadges = (modal: string): string => `${railDotModals.has(modal) ? `<i data-utility-dot="${modal}" hidden></i>` : ''}${railNewBadgeModals.has(modal) ? `<b class="notice-new-badge" data-notice-badge="${modal}" hidden></b>` : ''}`;
+const railIcon = (entry: RailEntry): string => entry.icon ?? `utility_${entry.modal}`;
+const railButtonMarkup = (entry: RailEntry): string => `<button type="button" data-modal="${entry.modal}" aria-label="${entry.label}" title="${entry.label}"><img src="/assets/icons/${railIcon(entry)}.png" alt="">${railBadges(entry.modal)}</button>`;
+const railMarkup = (): string => `${railEntries.map(entry => railButtonMarkup(entry)).join('')}<span class="rail-div" aria-hidden="true"></span><button type="button" class="rail-more" data-rail-drawer aria-label="더보기" title="더보기" aria-expanded="false" aria-controls="rail-drawer"><span class="glyph" aria-hidden="true">···</span><i class="rail-dot" data-rail-dot hidden></i></button><div class="rail-drawer" id="rail-drawer" data-rail-panel role="group" aria-label="더보기 메뉴" hidden>${railDrawerEntries.map(entry => `<button type="button" data-modal="${entry.modal}" aria-label="${entry.label}" title="${entry.label}"><img src="/assets/icons/${railIcon(entry)}.png" alt=""><span class="rail-tile-label">${entry.label}</span>${railBadges(entry.modal)}</button>`).join('')}</div>`;
 /** 테스트가 레일 구성을 직접 확인할 수 있게 내보낸다(문자열만 만드는 순수 함수). */
-export { railMarkup, railEntries };
+export { railMarkup, railEntries, railDrawerEntries };
 
 /**
  * 지금 창을 열 수 없는가 — **결과를 확인하지 못한 요청은 자기 창만** 막는다(작업 260 · 설계서 PR-5).

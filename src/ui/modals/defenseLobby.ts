@@ -29,24 +29,30 @@ export function renderDungeonHub(ui: Interface, dialog: HTMLElement): void {
   dungeon.load(ui.world.save);
   defense.load(ui.world.save);
   dialog.innerHTML = `<section class="dungeon-lobby defense-hub" data-mode="hub">${gateMarkup}<div class="dungeon-body">
-    <div class="dungeon-current"><h2>던전</h2><strong>어떤 도전을 하시겠습니까?</strong><small>두 모드 모두 계정 진행에 저장되고 서버 순위에 기록됩니다.</small></div>
+    <div class="dungeon-current"><h2>던전</h2><strong>도전할 모드를 선택하세요</strong><small>두 모드 모두 계정 진행에 저장되고 서버 순위에 기록됩니다.</small></div>
+    <div class="dungeon-content defense-hub-content">
     <div class="defense-hub-cards">
       <button type="button" class="defense-hub-card" data-dungeon-mode="endless">
-        <span class="defense-hub-tag">돌파형</span>
-        <strong>끝없는 던전</strong>
-        <p>1층부터 10층까지. 층마다 웨이브를 모두 처치하면 다음 층으로 이어집니다.</p>
-        <em>최고 클리어 <b>${dungeon.clearedFloor}</b>층</em>
-        <i>입장</i>
+        <span class="dh-thumb"><img src="/assets/dungeon/corridor-front-v1.png" alt=""></span>
+        <span class="dh-body">
+          <span class="dh-title"><strong>끝없는 던전</strong><em class="dh-tag">돌파형</em></span>
+          <span class="dh-desc">10층까지 · 층마다 웨이브를 모두 처치하면 다음 층으로 이어집니다</span>
+          <em class="dh-record">최고 클리어 <b>${dungeon.clearedFloor}</b>층</em>
+        </span>
+        <i class="dh-go" aria-hidden="true">›</i>
       </button>
       <button type="button" class="defense-hub-card is-new" data-dungeon-mode="defense">
-        <span class="defense-hub-tag">무한</span><span class="defense-hub-new">NEW</span>
-        <strong>무한 방어전</strong>
-        <p>아래에서 출발해 위에서 내려오는 적에게 직접 걸어가 싸웁니다. 쓰러질 때까지 웨이브가 계속 오릅니다.</p>
-        <em>최고 <b>${defense.bestStage}</b> 웨이브</em>
-        <i>입장</i>
+        <span class="dh-thumb"><img src="/assets/dungeon/prison-room-v2.png" alt=""></span>
+        <span class="dh-body">
+          <span class="dh-title"><strong>무한 방어전</strong><em class="dh-tag">무한</em><em class="dh-new">NEW</em></span>
+          <span class="dh-desc">아래에서 출발해 위에서 내려오는 적에게 직접 걸어가 싸웁니다</span>
+          <em class="dh-record">최고 <b>${defense.bestStage}</b> 웨이브</em>
+        </span>
+        <i class="dh-go" aria-hidden="true">›</i>
       </button>
     </div>
-    <p class="defense-hub-note">무한 방어전은 웨이브 하나가 진행 단위입니다 — 5웨이브마다 보스, 3의 배수 웨이브에 정예. 15웨이브부터 적이 가팔라지고 30웨이브가 사실상의 막입니다.</p>
+    <p class="defense-hub-note">5웨이브마다 보스 · 3의 배수 웨이브 정예 · 15웨이브부터 난이도가 가팔라집니다</p>
+    </div>
   </div></section>`;
   bindModalClose(dialog.querySelector<HTMLButtonElement>('.dungeon-close')!, () => ui.open(null));
   dialog.querySelectorAll<HTMLButtonElement>('[data-dungeon-mode]').forEach(button => button.onclick = () => {
@@ -78,8 +84,8 @@ export function renderDefenseLobby(ui: Interface, dialog: HTMLElement): void {
     const boss = defenseBossStage(wave), elite = defenseEliteWave(wave);
     const kind = boss ? `보스 1 + 호위 ${defenseStageEnemyCount(wave) - 1}` : elite ? '마지막 1마리 정예' : '근접·돌진·사수 혼성';
     content.innerHTML = `<h3>전투 구성</h3><div class="dungeon-waves"><div><small>WAVE ${wave}</small><strong>${boss ? '보스 웨이브' : elite ? '정예 웨이브' : '일반 웨이브'}</strong><span>${spec.mobs}마리 · ${kind}</span></div><i aria-hidden="true">›</i><div><small>적 추격</small><strong>${spec.speed}u/s</strong><span>사수형 25% · 돌진형 20%</span></div><i aria-hidden="true">›</i><div><small>보상</small><strong>${spec.rewardFloor}층 기준</strong><span>1웨이브마다 +1 · 20층 포화</span></div></div>
-      <p>웨이브를 막으면 <strong>다음 웨이브</strong>로 이어지고, 막을 때마다 <strong>최대 체력 15%</strong>를 회복합니다. 적이 방어선 없이 캐릭터에게 직접 다가오고, 캐릭터는 가장 가까운 적에게 걸어가 자동으로 싸웁니다.<br><strong class="dungeon-time-note">캐릭터 체력이 0이 되면 판이 끝납니다(최대 30분).</strong></p>
-      <ul class="defense-rules"><li>이번 웨이브 적 <b>${spec.mobs}마리</b> · 5웨이브마다 보스, 3의 배수 웨이브에 정예</li><li>적 1타는 <b>필드 1타의 90%</b>, 1타는 <b>0.9초마다 한 마리</b> — 1~3웨이브는 한층 더 약하다</li><li>처치 금화·경험치는 <b>필드의 1.8배</b>, 아이템 드랍률은 필드와 동일 — 보스는 <b>확정 2개</b></li><li>10·20·30웨이브를 막으면 <b>보스 금화 ×2 + 확정 장비 1개</b></li><li>랭킹 웨이브는 <b>${DEFENSE_MAX_STAGE}</b>까지 계속 오릅니다</li></ul>`;
+      <p>웨이브를 막으면 <strong>다음 웨이브</strong>로 이어지고, 막을 때마다 <strong>최대 체력 15%</strong>를 회복합니다.<br><strong class="dungeon-time-note">캐릭터 체력이 0이 되면 판이 끝납니다(최대 30분).</strong></p>
+      <details class="defense-rules"><summary><span>전투 규칙 · 보상 5줄</span><span class="fold"><span class="fold-open">펼치기</span><span class="fold-close">접기</span></span></summary><ul><li>이번 웨이브 적 <b>${spec.mobs}마리</b> · 5웨이브마다 보스, 3의 배수 웨이브에 정예</li><li>적 1타는 <b>필드 1타의 90%</b>, 1타는 <b>0.9초마다 한 마리</b> — 1~3웨이브는 한층 더 약하다</li><li>처치 금화·경험치는 <b>필드의 1.8배</b>, 아이템 드랍률은 필드와 동일 — 보스는 <b>확정 2개</b></li><li>10·20·30웨이브를 막으면 <b>보스 금화 ×2 + 확정 장비 1개</b></li><li>랭킹 웨이브는 <b>${DEFENSE_MAX_STAGE}</b>까지 계속 오릅니다</li></ul></details>`;
   } else {
     const refresh = (): void => {
       if (!dialog.isConnected || state.tab !== 'ranking') return;

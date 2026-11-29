@@ -7,6 +7,7 @@ import { diamondNode, goldNode } from '../currency';
 import { POUCH_ICON_URL } from '../pouchArt';
 import { bagSlotState, EQUIPMENT_BAG_LIMIT, equipmentCount } from '../../game/bagCapacity';
 import { loadShop } from './shopModal';
+import { refreshRailDot } from '../railMenu';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag:K,className='',text=''){const node=document.createElement(tag);node.className=className;node.textContent=text;return node;}
 function button(text:string,run:()=>void,disabled=false){const node=element('button','utility-button',text);node.type='button';node.disabled=disabled;node.onclick=run;return node;}
@@ -152,4 +153,6 @@ export function updateUtilityBadges(ui:Interface):void {
   ui.root.querySelectorAll<HTMLElement>('[data-utility-dot]').forEach(dot=>{
     const kind=dot.dataset.utilityDot as 'mail'|'rewards'|'achievements';dot.hidden=ui.session.guest||!(kind==='achievements'&&ui.journey.data?orderedAchievements(ui.journey.data.achievements).some(task=>!task.claimed&&task.current>=task.target):ui.journey.ready(kind));
   });
+  // A안(2026-11-29): 보상·업적 타일은 `더보기` 서랍 안이다 — 서랍 버튼의 집계 점을 같은 순간에 맞춘다.
+  refreshRailDot(ui);
 }

@@ -14,8 +14,6 @@ import { Assets, Graphics } from 'pixi.js';
 import { GameView } from '../game/render';
 import { projectArenaPoint } from '../game/arena';
 import { totalStats } from '../game/store';
-import { skills } from '../game/skills';
-import { cooldowns } from '../game/world';
 import { equipmentImage, isEquipment, isStatBook, type Rarity } from '../game/items';
 import {
   DefenseBattle, DEFENSE_STEP, DEFENSE_RUN_SECONDS, defenseBattleSummary,
@@ -26,8 +24,8 @@ import { DEFENSE_RANGED_FX, DEFENSE_TUNING } from '../game/dungeon/defenseTuning
 import type { Enemy } from '../game/battle/types';
 import { claimDefenseRewards, type DefenseRewardReceipt } from '../game/defenseProgress';
 import { randomSeed } from '../game/rng';
-import { setSkillIcon } from './skillArtwork';
 import { releaseField } from './fieldTeardown';
+import { FieldHud, fieldHudMarkup } from './fieldHud';
 import type { Interface } from './interface';
 
 const rarityInk: Record<Rarity, string> = { common: '#cdd6e0', magic: '#2f7bff', rare: '#ffd400', epic: '#a855f7', unique: '#ff8a00', legendary: '#ff2d2d' };
@@ -72,12 +70,14 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
   field.setAttribute('role', 'region');
   field.setAttribute('aria-label', '무한 방어전');
   field.innerHTML = `<div class="dungeon-field-canvas"></div><div class="defense-trail" aria-hidden="true"></div>
-    <header class="dungeon-field-hud"><div><small>무한 방어전 · <span data-wave-kind>일반</span></small><strong data-wave>WAVE 1</strong></div><button type="button" class="dungeon-field-leave">나가기</button></header>
+    ${fieldHudMarkup({ title: '무한 방어전', kind: '일반', heading: 'WAVE 1', chips: [{ key: 'remain', text: '남은 적 8' }, { key: 'kills', text: '처치 0' }, { key: 'gold', text: '금화 0', muted: true }, { key: 'clock', text: '30:00', muted: true }], help: ['적이 방어선 없이 직접 다가옵니다 — 사수형 25% · 돌진형 20%.', '웨이브를 막으면 최대 체력 15%를 회복합니다.', '처치 보상은 필드의 1.8배입니다.'] })}
     <div class="defense-stage-banner" aria-live="polite"></div>
-    <footer class="dungeon-battle-hud defense-battle-hud"><div class="dungeon-battle-record"><strong data-clock>30:00</strong><span data-remain>남은 8</span><span data-kills>처치 0</span><span data-gold>금화 0</span></div><div class="dungeon-hp"><i></i><span></span></div><div class="dungeon-auto-skills"></div><small>자동 전투 · 적이 직접 다가옵니다 · 사수형 25%·돌진형 20% · 웨이브를 막으면 체력 15% 회복 · 처치 보상은 필드의 1.8배</small></footer>
     <div class="dungeon-battle-result" hidden></div>`;
+  field.querySelector('.dungeon-battle-hud')?.classList.add('defense-battle-hud');
   ui.root.querySelector('.game-shell')!.append(field);
   const get = <T extends HTMLElement>(s: string) => field.querySelector<T>(s)!;
+  // 전장 HUD v2 — 마크업·칩·스킬 칸은 `fieldHud`가 맡는다(끝없는 던전과 같은 뼈대).
+  const hud = new FieldHud(field, { chips: [{ key: 'remain' }, { key: 'kills' }, { key: 'gold' }, { key: 'clock' }] }, ui.world.save.quickSlots);
   const view = new GameView();
   // Canvas alpha is fixed at context creation; without this the opaque context hides the corridor art behind
   // it (같은 이유로 `ui/dungeonField.ts`도 같은 훅을 쓴다).
@@ -188,23 +188,8 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
   const observer = new MutationObserver(() => { if (ui.openModal !== 'dungeon' || !lobbyRoot.isConnected) cleanup(); });
   observer.observe(ui.modal, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
 
-  get<HTMLButtonElement>('.dungeon-field-leave').onclick = leave;
+  hud.leave.onclick = leave;
   field.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Escape') leave(); });
-
-  // 하단 자동 스킬 칸 — 장전된 스킬의 남은 쿨타임을 매 프레임 숫자와 어두운 마스크로 보여 준다.
-  const autoSkillViews: { id: string; el: HTMLElement; cd: HTMLElement; mask: HTMLElement }[] = [];
-  for (const id of ui.world.save.quickSlots) {
-    const slot = document.createElement('div'); slot.className = 'dungeon-auto-skill';
-    if (id) {
-      const icon = document.createElement('i'); setSkillIcon(icon, id);
-      const mask = document.createElement('b'); mask.className = 'dungeon-auto-skill-mask';
-      const cd = document.createElement('em'); cd.className = 'dungeon-auto-skill-cd';
-      icon.append(mask, cd); slot.append(icon);
-      const name = document.createElement('span'); name.textContent = skills[id].name; slot.append(name);
-      autoSkillViews.push({ id, el: slot, cd, mask });
-    } else slot.textContent = '빈 슬롯';
-    get('.dungeon-auto-skills').append(slot);
-  }
 
   /** 판이 끝났을 때 — 요약을 서버에 먼저 보내고(검증), 그 뒤 보상을 세이브에 적는다. */
   const finish = (): void => {
@@ -265,7 +250,7 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
       requestAnimationFrame(() => {
         if (closed) return;
         field.classList.add('is-ready');
-        get<HTMLButtonElement>('.dungeon-field-leave').focus();
+        hud.leave.focus();
         // 전투 화면이 뜨면 모달은 접는다(던전과 같다).
         window.setTimeout(() => { if (!closed && ui.openModal === 'dungeon') ui.open(null); }, 650);
       });
@@ -290,15 +275,14 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
         updateTrail();
         drawEnemyFx(dt);
         const hp = battle.world.player.hp, max = totalStats(battle.world.save).health;
-        get('.dungeon-hp i').style.width = `${Math.max(0, hp) / max * 100}%`;
-        get('.dungeon-hp span').textContent = `HP ${Math.ceil(Math.max(0, hp))} / ${max}`;
+        hud.setHp(hp, max);
         const left = Math.max(0, DEFENSE_RUN_SECONDS - battle.elapsed);
-        get('[data-clock]').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-        get('[data-wave]').textContent = `WAVE ${battle.stage}`;
-        get('[data-wave-kind]').textContent = battle.bossStage ? '보스' : battle.eliteWave ? '정예' : '일반';
-        get('[data-remain]').textContent = `남은 ${battle.remaining}`;
-        get('[data-kills]').textContent = `처치 ${battle.world.slain}`;
-        get('[data-gold]').textContent = `금화 ${battle.world.gold.toLocaleString('ko-KR')}`;
+        hud.setChip('clock', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
+        hud.setHeading(`WAVE ${battle.stage}`);
+        hud.setKind(battle.bossStage ? '보스' : battle.eliteWave ? '정예' : '일반');
+        hud.setChip('remain', `남은 적 ${battle.remaining}`);
+        hud.setChip('kills', `처치 ${battle.world.slain}`);
+        hud.setChip('gold', `금화 ${battle.world.gold.toLocaleString('ko-KR')}`);
         // 웨이브가 오르면 가운데에 크게 한 번 알린다.
         if (battle.stage !== lastStage && !battle.finished) {
           lastStage = battle.stage;
@@ -308,14 +292,7 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
           window.clearTimeout(bannerTimer);
           bannerTimer = window.setTimeout(() => banner.classList.remove('is-show'), 1400);
         }
-        for (const skill of autoSkillViews) {
-          const total = Math.max(.001, cooldowns[skill.id as keyof typeof cooldowns] ?? 1);
-          const remains = Math.max(0, battle.world.cooldown[skill.id as keyof typeof battle.world.cooldown] ?? 0);
-          const ratio = Math.min(1, remains / total);
-          skill.el.classList.toggle('is-cooling', remains > 0);
-          skill.cd.textContent = remains > 0 ? (remains >= 10 ? String(Math.ceil(remains)) : remains.toFixed(1)) : '';
-          skill.mask.style.transform = `scaleY(${ratio})`;
-        }
+        hud.tickSkills(battle.world);
         if (battle.finished && finishAge >= .8) finish();
       });
     } catch (error) {
