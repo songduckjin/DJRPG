@@ -16,7 +16,7 @@ export function renderPowerRank(_ui: Interface, dialog: HTMLElement): void {
   section.className = 'utility-content power-rank';
   const notice = document.createElement('p');
   notice.className = 'utility-note';
-  notice.textContent = '전투력 랭킹을 준비하고 있습니다. 순위는 서버가 집계한 전투력 기준으로 열립니다.';
+  notice.textContent = '전투력 랭킹을 준비하고 있습니다. 서버가 집계한 전투력 기준으로 열립니다.';
   section.append(notice);
   dialog.append(section);
 }
