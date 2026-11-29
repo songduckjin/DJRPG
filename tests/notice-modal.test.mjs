@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './ts-loader.mjs';
 
-// 공지사항 (2026-11-22, 대장님 확정 1안) — ① `notices.json` 원문·첫 공지 본문 ② 파서(이상한 줄 건너뛰기·
-// 고정 공지 정렬) ③ 읽음 기록과 레일 `NEW` ④ 레일 버튼(캐릭터 바로 아래 2번째 칸) ⑤ 목록형 모달.
+// 공지사항 (2026-11-22, 대장님 확정 1안 → 2026-11-29 레일 A안) — ① `notices.json` 원문·첫 공지 본문 ② 파서(이상한 줄 건너뛰기·
+// 고정 공지 정렬) ③ 읽음 기록과 레일 `NEW` ④ 레일 더보기 서랍 안의 공지 타일 ⑤ 목록형 모달.
 const { parseNotices, fetchNotices, readSeenNoticeIds, saveSeenNoticeIds, hasUnreadNotices, markAllNoticesSeen, NOTICES_URL, NOTICES_READ_KEY, NOTICE_TAG_NEW } = await import('../src/game/notices.ts');
-const { railEntries, railMarkup } = await import('../src/ui/interface.ts');
+const { railEntries, railDrawerEntries, railMarkup } = await import('../src/ui/interface.ts');
 const { MODALS } = await import('../src/ui/modalRegistry.ts');
 const noticeModalSource = readFileSync(new URL('../src/ui/modals/noticeModal.ts', import.meta.url), 'utf8');
 const noticeStyles = readFileSync(new URL('../src/styles/modals/notice.css', import.meta.url), 'utf8');
@@ -106,16 +106,16 @@ test('읽음 기록과 레일 NEW — 기록 없으면 NEW, 읽으면 사라지�
   });
 });
 
-test('레일에서 공지 버튼은 캐릭터 바로 아래(2번째 칸)고 NEW 뱃지 마크업을 싣는다', () => {
-  assert.deepEqual(railEntries.map(entry => entry.modal), ['characters', 'notice', 'settings', 'mail', 'rewards', 'achievements', 'dungeon'], '캐릭터 다음, 설정 앞');
-  assert.equal(railEntries[1].label, '공지사항');
+test('레일(2026-11-29 A안)은 캐릭터·우편함·던전·전투력 랭킹 4개 + 더보기 서랍이고, 공지는 서랍 안에 NEW 뱃지를 싣는다', () => {
+  assert.deepEqual(railEntries.map(entry => entry.modal), ['characters', 'mail', 'dungeon', 'powerRank'], '상시 4개');
+  assert.deepEqual(railDrawerEntries.map(entry => entry.modal), ['notice', 'rewards', 'achievements', 'settings'], '서랍 4개');
   const rail = railMarkup();
-  // 2번째 칸 = 캐릭터 버튼 바로 다음에 오는 버튼.
-  const second = rail.match(/<\/button><button type="button" data-modal="([^"]+)"/);
-  assert.equal(second?.[1], 'notice', '캐릭터 바로 아래(2번째 칸)');
   assert.match(rail, /src="\/assets\/icons\/utility_notice\.png"/, '확성기 아이콘');
   assert.match(rail, /<b class="notice-new-badge" data-notice-badge="notice" hidden><\/b>/, 'NEW 뱃지는 처음에 숨어 있다');
   assert.match(rail, /aria-label="공지사항"/, '읽기 이름');
+  // 서랍은 초기 셸에 함께 그려진다 — `[data-modal]` 일괄 위임이 붙으려면 처음부터 DOM에 있어야 한다.
+  assert.match(rail, /data-rail-panel[^>]*hidden>/, '서랍은 닫힌 채 처음 그려진다');
+  assert.match(rail, /data-modal="notice"[^>]*><img[^>]*><span class="rail-tile-label">공지사항<\/span>/, '서랍 타일 = 아이콘 + 글자');
   // 다른 유틸 버튼에는 NEW 뱃지를 달지 않는다.
   assert.doesNotMatch(rail, /data-notice-badge="settings"/, '설정 버튼에는 뱃지가 없다');
 });

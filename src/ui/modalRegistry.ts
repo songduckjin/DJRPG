@@ -26,6 +26,7 @@ import { renderFloor } from './modals/floorModal';
 import { renderAccount } from './modals/accountModal';
 import { renderSkills } from './modals/skillModal';
 import { renderStats } from './modals/statsModal';
+import { renderPowerRank } from './modals/powerRankModal';
 
 /** 팝업 하나의 규칙 — 그리기와, 열 때·사냥 중에 무엇을 할지. */
 export interface ModalSpec {
@@ -201,6 +202,13 @@ export const MODALS: Record<Modal, ModalSpec> = {
     dialogClasses: ['utility-modal'],
     render: (ui, dialog) => renderUtility(ui, dialog, 'achievements'),
     load: journeyLoad,
+    quietWhileHunting: true
+  },
+  powerRank: {
+    // 레일 A안(2026-11-29)의 네 번째 버튼 — 랭킹 본체은 송정심 님 측 PR이 맡는다. 지금은 `준비 중`만 그린다.
+    title: '전투력 랭킹',
+    dialogClasses: ['utility-modal', 'power-rank-modal'],
+    render: renderPowerRank,
     quietWhileHunting: true
   },
   shop: {

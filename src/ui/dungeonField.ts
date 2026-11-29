@@ -5,8 +5,6 @@ import {GameView} from '../game/render';
 import {releaseField} from './fieldTeardown';
 import {projectArenaPoint} from '../game/arena';
 import {totalStats} from '../game/store';
-import {skills} from '../game/skills';
-import {cooldowns} from '../game/world';
 import {equipmentImage,isEquipment,isStatBook,type Rarity} from '../game/items';
 import {DungeonBattle,DUNGEON_STEP,dungeonBattleSummary,dungeonLootSpots,dungeonLootTimeline,dungeonAbsorbProgress,dungeonAbsorbPoint,type DungeonLoot,type LootDrop,type LootField} from '../game/dungeon/battle';
 import {claimDungeonRewards,type DungeonRewardReceipt} from '../game/dungeonRewards';
@@ -16,7 +14,7 @@ import {randomSeed} from '../game/rng';
 import {heroBodyFraction} from '../game/render/heroScale';
 import {GOLD_COIN_CHIP_DROP,GOLD_PILE,GOLD_PILE_RX,GOLD_PILE_RY,goldCoinChipHeight,goldCoinChipWidth,goldCoinHeight} from '../game/render/goldPile';
 import {goldCoinChipUrl,warmGoldCoinChips} from '../game/render/goldCoinArt';
-import {setSkillIcon} from './skillArtwork';
+import {FieldHud, fieldHudMarkup} from './fieldHud';
 import type {Interface} from './interface';
 
 export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
@@ -28,9 +26,11 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
   const doorOpened=new Promise<void>(resolve=>window.setTimeout(resolve,1800));
   const wasPaused=ui.world.paused,resume=ui.suspendMainField?.();ui.world.paused=true;ui.world.attackHeld=false;
   const field=document.createElement('section');field.className='dungeon-field';field.setAttribute('role','region');field.setAttribute('aria-label','끝없는 던전 도전');
-  field.innerHTML=`<div class="dungeon-field-canvas"></div><div class="dungeon-loot-layer is-behind" aria-hidden="true"></div><div class="dungeon-loot-layer" aria-hidden="true"></div><div class="dungeon-exit-gate" aria-label="다음 층으로 이어지는 철문"><div class="dungeon-lobby-gate"><i class="dungeon-lobby-gate-dark"></i><img class="dungeon-gate-left" src="/assets/dungeon/gate-left-v1.png" alt=""><img class="dungeon-gate-right" src="/assets/dungeon/gate-right-v1.png" alt=""><img class="dungeon-gate-frame" src="/assets/dungeon/gate-frame-v1.png" alt=""></div></div><header class="dungeon-field-hud"><div><small>끝없는 던전</small><strong>제 1 층</strong></div><button type="button" class="dungeon-field-leave">나가기</button></header><footer class="dungeon-battle-hud"><div class="dungeon-battle-record"><strong data-clock>90초</strong><span data-wave>WAVE 1 / 3</span><span data-kills>처치 0 / 7</span></div><div class="dungeon-hp"><i></i><span></span></div><div class="dungeon-auto-skills"></div><small>자동 전투 · 1~${DUNGEON_MAX_FLOOR}층 · 클리어하면 처치 금화·강화석·떨어진 아이템을 그대로 받습니다</small></footer><div class="dungeon-battle-result" hidden></div><div class="dungeon-floor-transition" aria-hidden="true"></div>`;
+  field.innerHTML=`<div class="dungeon-field-canvas"></div><div class="dungeon-loot-layer is-behind" aria-hidden="true"></div><div class="dungeon-loot-layer" aria-hidden="true"></div><div class="dungeon-exit-gate" aria-label="다음 층으로 이어지는 철문"><div class="dungeon-lobby-gate"><i class="dungeon-lobby-gate-dark"></i><img class="dungeon-gate-left" src="/assets/dungeon/gate-left-v1.png" alt=""><img class="dungeon-gate-right" src="/assets/dungeon/gate-right-v1.png" alt=""><img class="dungeon-gate-frame" src="/assets/dungeon/gate-frame-v1.png" alt=""></div></div>${fieldHudMarkup({title:'끝없는 던전',heading:'제 1 층',chips:[{key:'wave',text:'WAVE 1 / 3'},{key:'kills',text:'처치 0 / 7'},{key:'clock',text:'90초',muted:true}],help:[`자동 전투 · ${DUNGEON_MAX_FLOOR}층까지 · 무너진 철문을 지나 깊이 들어갑니다.`,'클리어하면 처치 금화·강화석·떨어진 아이템을 그대로 받습니다.']})}<div class="dungeon-battle-result" hidden></div><div class="dungeon-floor-transition" aria-hidden="true"></div>`;
   ui.root.querySelector('.game-shell')!.append(field);
   const get=<T extends HTMLElement>(s:string)=>field.querySelector<T>(s)!;
+  // 전장 HUD v2(2026-11-29) — 마크업·갱신·스킬 쿨타임 칸은 `fieldHud`가 맡는다(방어전과 같은 뼈대).
+  const hud=new FieldHud(field,{chips:[{key:'wave'},{key:'kills'},{key:'clock'}]},ui.world.save.quickSlots);
   const view=new GameView();let battle!:DungeonBattle,closed=false,mounted=false,age=0,visualTime=0,finishAge=0,resultShown=false,pendingStep=0,starting=false;
   // 서버가 준 시드로 전투를 시작한다(작업 211). 서버는 같은 시드·같은 고정 스텝으로 다시 돌려 클리어를 확인한다.
   // 게스트이거나 `start`가 실패하면 로컬 시드로 돈다 — 그 판은 서버 기록으로 올라가지 않는다.
@@ -180,11 +180,8 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
     destroy:()=>{if(mounted)view.app.destroy(true,{children:true,texture:false,textureSource:false});else destroyPending=true;},
     restore:()=>{ui.world.paused=wasPaused||ui.market.sync.locked||ui.market.sync.conflicted;resume?.();}
   });};
-  const leave=()=>{cleanup();ui.open('dungeon');};get<HTMLButtonElement>('.dungeon-field-leave').onclick=leave;
-  field.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')leave();});get<HTMLButtonElement>('.dungeon-field-leave').focus();
-  // 하단 자동 스킬 칸(작업 245) — 장전된 스킬의 남은 쿨타임을 매 프레임 숫자와 어두운 마스크로 보여 준다.
-  const autoSkillViews:{id:string;el:HTMLElement;cd:HTMLElement;mask:HTMLElement}[]=[];
-  for(const id of ui.world.save.quickSlots){const slot=document.createElement('div');slot.className='dungeon-auto-skill';if(id){const icon=document.createElement('i');setSkillIcon(icon,id);const mask=document.createElement('b');mask.className='dungeon-auto-skill-mask';const cd=document.createElement('em');cd.className='dungeon-auto-skill-cd';icon.append(mask,cd);slot.append(icon);const name=document.createElement('span');name.textContent=skills[id].name;slot.append(name);autoSkillViews.push({id,el:slot,cd,mask});}else slot.textContent='빈 슬롯';get('.dungeon-auto-skills').append(slot);}
+  const leave=()=>{cleanup();ui.open('dungeon');};hud.leave.onclick=leave;
+  field.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')leave();});hud.leave.focus();
   const resetBattle=(floor:number)=>{
     const gate=get('.dungeon-exit-gate');gate.classList.add('is-resetting');gate.classList.remove('is-opening');
     void gate.offsetWidth;gate.classList.remove('is-resetting');
@@ -196,7 +193,7 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
     void createBattle(floor).then(()=>{
       if(closed)return;
       get('.dungeon-battle-result').hidden=true;
-      get('.dungeon-field-hud strong').textContent=`제 ${floor} 층`;
+      hud.setHeading(`제 ${floor} 층`);
       field.setAttribute('aria-label',`끝없는 던전 ${floor}층`);
     });
   };
@@ -258,10 +255,10 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
     // throughout the fade so neither main hunting nor the renderer's clear color flashes.
     await createBattle(ui.dungeon.floor.floor);if(closed)return;
     view.draw(battle.world,0);view.app.renderer.render(view.app.stage);
-    requestAnimationFrame(()=>{if(closed)return;field.classList.add('is-ready');get<HTMLButtonElement>('.dungeon-field-leave').focus();
+    requestAnimationFrame(()=>{if(closed)return;field.classList.add('is-ready');hud.leave.focus();
       window.setTimeout(()=>{if(!closed&&ui.openModal==='dungeon')ui.open(null);},650);
     });
-    get('.dungeon-field-hud strong').textContent=`제 ${battle.floor} 층`;
+    hud.setHeading(`제 ${battle.floor} 층`);
     let previous=performance.now();
     view.app.ticker.add(()=>{if(closed||starting)return;const now=performance.now(),dt=document.hidden?0:Math.min(.05,(now-previous)/1000);previous=now;age+=dt;
       visualTime+=dt;
@@ -281,17 +278,9 @@ export function openDungeonField(ui:Interface,lobby:HTMLElement):void {
       // Preserve the existing skeletal art; the elite is the same soldier at larger scale.
       if(battle.elite&&!battle.elite.boss){const sprite=view.enemies.get(battle.elite);if(sprite){sprite.scale.x*=1.35;sprite.scale.y*=1.35;sprite.tint=0xdcc4a1;}}
       const hp=battle.world.player.hp,max=totalStats(battle.world.save).health;
-      get('.dungeon-hp i').style.width=`${hp/max*100}%`;get('.dungeon-hp span').textContent=`HP ${Math.ceil(hp)} / ${max}`;
-      get('[data-clock]').textContent=`${Math.ceil(90-battle.elapsed)}초`;get('[data-wave]').textContent=battle.bossFloor?'보스전':`WAVE ${battle.wave} / 3`;get('[data-kills]').textContent=`처치 ${battle.world.slain} / ${battle.targetCount}`;
-      // 장전 스킬의 남은 쿨타임(작업 245) — 각 칸이 자기 쿨타임을 초 단위로 줄여 가며 마스크를 걷는다.
-      for(const view of autoSkillViews){
-        const total=Math.max(.001,cooldowns[view.id as keyof typeof cooldowns]??1);
-        const left=Math.max(0,battle.world.cooldown[view.id as keyof typeof battle.world.cooldown]??0);
-        const ratio=Math.min(1,left/total);
-        view.el.classList.toggle('is-cooling',left>0);
-        view.cd.textContent=left>0?(left>=10?String(Math.ceil(left)):left.toFixed(1)):'';
-        view.mask.style.transform=`scaleY(${ratio})`;
-      }
+      hud.setHp(hp,max);
+      hud.setChip('clock',`${Math.ceil(90-battle.elapsed)}초`);hud.setChip('wave',battle.bossFloor?'보스전':`WAVE ${battle.wave} / 3`);hud.setChip('kills',`처치 ${battle.world.slain} / ${battle.targetCount}`);
+      hud.tickSkills(battle.world);
       if(battle.finished&&finishAge>=timeline().resultAt&&!resultShown)result();
     });
   }catch(error){if(closed)return;cleanup();ui.message(`전장 로딩 실패: ${error instanceof Error?error.message:String(error)}`);}})();

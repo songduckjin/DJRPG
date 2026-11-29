@@ -1,0 +1,61 @@
+/* DJRPG 모달 — 전투력 랭킹 창 (2026-11-29)
+   레일 A안 네 번째 버튼 → `powerRank` 창. 상위 10줄(순위·모험가·직업/레벨·전투력) + 《내 순위》 고정 바 +
+   집계 시각·참가자 수. 뼈대는 던전 순위 표(`.dungeon-rank-note`·`.dungeon-own-rank`)를 그대로 쓰고,
+   4번째 열(전투력)과 상위 3 배지만 이 파일이 더한다. 창틀(`.utility-modal` 380px·80dvh)은 공통이다.
+
+   높이: 360×640 화면에서 10줄 + 고정 바 + 안내 2줄이 스크롤 없이 들어가도록 짧은 화면에서 한 단계 줄인다
+   (던전 표와 같은 clamp 방식). */
+
+.power-rank { gap: 4px; padding: 0; }
+.power-rank-meta { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 3px; font-size: 10.5px; color: #a59175; }
+
+.power-rank-heading,
+.power-rank-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 62px 68px; align-items: center; gap: 5px; padding: 5px 4px; }
+.power-rank-heading { font-size: 10px; color: #ab9068; border-bottom: 1px solid #665037; }
+.power-rank-heading > :nth-child(3) { text-align: center; }
+.power-rank-heading > :last-child,
+.power-rank-row > :last-child { text-align: right; }
+
+.power-rank-table { display: flex; flex-direction: column; }
+.power-rank-row { border-bottom: 1px solid #3c3028; font-size: 11.5px; line-height: 1.3; }
+.power-rank-row.is-empty { color: #857663; }
+.power-rank-row.is-mine { background: #59402866; color: #e7c78d; box-shadow: inset 2px 0 #e2b565; }
+
+/* 1~3위 — 금·은·동 원형 배지(전투력은 1위의 뜻이 커서 상위 3을 세운다). */
+.power-rank-no { display: inline-flex; align-items: center; justify-content: center; width: 19px; height: 19px; font-size: 11px; color: #c9b190; }
+.power-rank-no > b { font-weight: 700; }
+.power-rank-row:nth-child(-n+3) .power-rank-no { border: 1px solid #8d6c40; border-radius: 50%; }
+.power-rank-no[data-medal='1'] { color: #f0d49a; border-color: #ecc86e; }
+.power-rank-no[data-medal='2'] { color: #e4e5ec; border-color: #cccdd6; }
+.power-rank-no[data-medal='3'] { color: #e2ab7c; border-color: #cc8e56; }
+
+.power-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.power-rank-job { text-align: center; font-size: 10px; color: #9d8a72; }
+.power-rank-row[data-job='warrior'] .power-rank-job { color: #c99a63; }
+.power-rank-row[data-job='archer'] .power-rank-job { color: #8fbc7a; }
+.power-rank-row[data-job='mage'] .power-rank-job { color: #93aede; }
+.power-rank-power { font-weight: 700; color: #f0d49a; letter-spacing: .2px; }
+.power-rank-row.is-empty .power-rank-power { color: #857663; font-weight: 400; }
+
+/* 《내 순위》 고정 바 — 라벨·순위 / 이름 / 내 전투력. 배경·테두리는 `.dungeon-own-rank`를 그대로 쓴다. */
+.power-own-rank { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: 'label rank power' 'name name power'; align-items: center; column-gap: 7px; row-gap: 1px; margin-top: 6px; padding: 8px 10px; font-size: 12px; }
+.power-own-label { grid-area: label; font-size: 10px; color: #b79a74; }
+.power-own-place { grid-area: rank; font-size: 16px; color: #f5ddaa; line-height: 1.1; }
+.power-own-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: #cbb693; }
+.power-own-power { grid-area: power; text-align: right; font-size: 15px; font-weight: 700; color: #f0d49a; }
+.power-own-guest { font-size: 10.5px; line-height: 1.45; color: #c3ac8b; }
+
+.power-rank-note { margin: 2px 0 0; font-size: 10px; line-height: 1.45; color: #a59175; }
+
+@media (max-height: 700px) {
+  .power-rank-heading, .power-rank-row { padding: 3px 4px; font-size: 11px; }
+  .power-rank-no { width: 17px; height: 17px; font-size: 10px; }
+  .power-own-rank { padding: 6px 9px; }
+  .power-own-rank { font-size: 11px; }
+  .power-rank-note { font-size: 9.5px; }
+}
+@media (max-height: 560px) {
+  .power-rank-heading, .power-rank-row { padding: 2px 4px; font-size: 10.5px; }
+  .power-own-rank { margin-top: 4px; padding: 4px 8px; }
+  .power-rank-note { font-size: 9px; }
+}
