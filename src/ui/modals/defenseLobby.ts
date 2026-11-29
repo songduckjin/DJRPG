@@ -88,7 +88,7 @@ export function renderDefenseLobby(ui: Interface, dialog: HTMLElement): void {
       <details class="defense-rules"><summary><span>전투 규칙 · 보상 5줄</span><span class="fold"><span class="fold-open">펼치기</span><span class="fold-close">접기</span></span></summary><ul><li>이번 웨이브 적 <b>${spec.mobs}마리</b> · 5웨이브마다 보스, 3의 배수 웨이브에 정예</li><li>적 1타는 <b>필드 1타의 90%</b>, 1타는 <b>0.9초마다 한 마리</b> — 1~3웨이브는 한층 더 약하다</li><li>처치 금화·경험치는 <b>필드의 1.8배</b>, 아이템 드랍률은 필드와 동일 — 보스는 <b>확정 2개</b></li><li>10·20·30웨이브를 막으면 <b>보스 금화 ×2 + 확정 장비 1개</b></li><li>랭킹 웨이브는 <b>${DEFENSE_MAX_STAGE}</b>까지 계속 오릅니다</li></ul></details>`;
     // 펼치면 그 목록이 보이도록 본문을 그 자리에서 스크롤한다 — 목록이 길어 푸터에 가린 채로 열리면 읽을 수 없다.
     const rules = content.querySelector<HTMLDetailsElement>('.defense-rules');
-    rules?.addEventListener('toggle', () => { if (rules.open) rules.scrollIntoView({ block: 'nearest' }); });
+    rules?.addEventListener('toggle', () => { if (rules.open) rules.scrollIntoView({ block: 'end' }); });
   } else {
     const refresh = (): void => {
       if (!dialog.isConnected || state.tab !== 'ranking') return;
