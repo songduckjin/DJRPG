@@ -5,7 +5,7 @@
 
 ## 2026-11-29 · fks3997 작업 287 — 끝없는 던전 클리어가 반영되지 않던 버그
 
-- **기준·브랜치**: 최신 `origin/main`(`154e4dfb`)에서 `fix/endless-dungeon-clear-sync`. 열어 둔 Draft `#401`(남성 전사 9번 프레임)은 건드리지 않았다.
+- **기준·브랜치**: 최신 `origin/main`(`154e4dfb`)에서 `fix/endless-dungeon-clear-sync`.
 - **제보**: 덕진 님 "끝없는 던전 클리어가 반영 안 된다"(2026-11-29, 비서 경유).
 - **원인(실서버 코드로 재현)**: `djrpg_dungeon_attempts`는 계정당 **한 줄**이다. 클라이언트는 클리어 결과에서 바로 다음 층으로 넘어가므로, 이전 층 `submit`의 응답 전에 `begin(N+1)`이 도착하면 그 한 줄이 `N+1`로 덮인다. 이때 `submit(N)`은 `attempt.floor !== claim`으로 **`DUNGEON_NOT_STARTED`**가 되고, 예전 클라이언트는 그 오류에서 `begin(N)`을 다시 불러 **새 시드·새 시작 시각**을 깔았다 — 들고 있던 요약은 옛 시드 전투라 이후 재시도가 영영 `DUNGEON_SUMMARY_MISMATCH`가 된다. 게다가 `writeSave`가 세이브의 `dungeonFloor`를 `기록+1`로 자르므로(`server/save-guard.mjs`), 기록이 한 번 밀리면 이후 층 클리어도 모두 `DUNGEON_NOT_STARTED`/`OUT_OF_ORDER`로 연쇄 실패하고 로비는 같은 층에 머문다. 재현 스크립트(임시 DB + 실제 `dungeonOperation`·`writeSave`): 1층 클리어 → 저장 → `start(2)` → `submit(1)` = `DUNGEON_NOT_STARTED`, 이후 record 0·`save.dungeonFloor` 1로 고정.
 - **확인했지만 원인이 아니었던 것**: ① `claimDungeonRewards`가 보상을 먼저 세이브에 넣고 `flush`한 뒤 서버가 그 `owner.save`로 리플레이해 `DUNGEON_SUMMARY_MISMATCH`가 나는 구조 — 던전 보상은 금화·강화석·아이템뿐이라 전투 스탯(레벨·장비·스탯북)이 바뀌지 않는다. 1~10층 정상 흐름 시뮬레이션에서 모든 층 `stepDelta 0`·`digestMatch true`로 검증 통과(재현 안 됨). ② 순위 탭 재전송 누락 — 재전송 경로는 있었고, 실패 원인이 위 레이스였다.
