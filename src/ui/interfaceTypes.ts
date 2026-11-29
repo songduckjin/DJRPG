@@ -22,6 +22,7 @@ export type Modal =
   | 'codex'
   | 'characters'
   | 'stats'
+  | 'powerRank'
   | 'createCharacter'
   | 'warehouse'
   | 'settings'

@@ -74,7 +74,7 @@ test('HUD의 모든 길이(배지·HP·레일·하단 메뉴·액션·스킬 원
     }
   }
   // 손가락이 닿는 버튼만 터치 하한을 지킨다 — 나머지는 순수 비례.
-  assert.match(ruleBody(hudStyles, '.utility-nav', '--rail-btn'), /--rail-btn: max\(34px, calc\(46 \* var\(--u\)\)\)/);
+  assert.match(ruleBody(hudStyles, '.utility-nav', '--rail-btn'), /--rail-btn: max\(42px, calc\(44 \* var\(--u\)\)\)/);
   assert.match(ruleBody(hudStyles, '.bottom-nav', '--nav-btn'), /--nav-btn: max\(40px, calc\(48 \* var\(--u\)\)\)/);
   // 상태 줄에 끼어 있던 옛 고정 px는 남기지 않는다(층 버튼·문맥 버튼·이름판).
   for (const selector of ['.floor-button', '.boss-retry', '.floor-return']) {

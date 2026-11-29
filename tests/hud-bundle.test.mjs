@@ -146,7 +146,10 @@ test('LV 배지는 상세 스탯을 열고, 캐릭터 전환은 오른쪽 레일
   const rail = railMarkup();
   assert.match(rail, /^<button type="button" data-modal="characters" aria-label="캐릭터" title="캐릭터"><img src="\/assets\/icons\/utility_characters\.png"/, '레일 맨 위 캐릭터 버튼');
   assert.doesNotMatch(rail, /data-utility-dot="characters"/, '캐릭터 버튼에는 새 소식 점을 달지 않는다');
-  for (const modal of ['notice', 'settings', 'mail', 'rewards', 'achievements', 'dungeon']) assert.match(rail, new RegExp(`data-modal="${modal}"`), `${modal} 유지`);
+  // A안(2026-11-29): 상시 4개(캐릭터·우편함·던전·전투력 랭킹) + 더보기 서랍 4개. 랭킹은 임시 트로피 아이콘.
+  for (const modal of ['characters', 'mail', 'dungeon', 'powerRank', 'notice', 'rewards', 'achievements', 'settings']) assert.match(rail, new RegExp(`data-modal="${modal}"`), `${modal} 유지`);
+  assert.match(rail, /data-modal="powerRank" aria-label="전투력 랭킹" title="전투력 랭킹"><img src="\/assets\/icons\/utility_achievements\.png"/, '랭킹은 전용 아이콘이 없어 트로피를 임시로 쓴다');
+  assert.match(rail, /class="rail-more" data-rail-drawer[^>]*aria-expanded="false"[^>]*><span class="glyph" aria-hidden="true">···<\/span><i class="rail-dot" data-rail-dot hidden><\/i>/, '더보기 = `···` + 집계 점');
   assert.match(interfaceSource, /<nav class="utility-nav" aria-label="편의 메뉴">\$\{railMarkup\(\)\}<\/nav>/, '레일이 railMarkup을 쓴다');
   // 아이콘 파일은 128×128 RGBA PNG(다른 유틸 아이콘과 같은 크기·형식).
   const png = readFileSync(new URL('../public/assets/icons/utility_characters.png', import.meta.url));
@@ -285,11 +288,13 @@ test('오른쪽 레일·하단 메뉴는 화면 배율(--u)을 따라 줄되 320
   // HUD 길이는 `calc(N * var(--u))` — 버튼처럼 손가락이 닿는 곳만 `max(40px, …)`·`max(34px, …)`로 하한을 지킨다.
   const rail = ruleBody(hudStyles, '.utility-nav', '--rail-btn');
   const railToken = rail.match(/--rail-btn: max\((\d+)px, calc\((\d+) \* var\(--u\)\)\)/);
-  assert.ok(railToken, '레일 버튼 = max(34px, calc(46 * var(--u)))');
-  assert.equal(Number(railToken[1]), 34, '레일 터치 하한 34px');
+  assert.ok(railToken, '레일 버튼 = max(42px, calc(44 * var(--u)))');
+  assert.equal(Number(railToken[1]), 42, '레일 터치 하한 42px');
   const railFloor = Number(railToken[1]), railBase = Number(railToken[2]);
-  assert.equal(railBase, 46, '390px에서 예전 44.85px 자리');
+  assert.equal(railBase, 44, '390px에서 44px(시안 A안)');
   const railGap = len(rail, 'gap'), railTop = len(rail, 'top');
+  // 구분선 한 칸(높이 9u + 위아래 1u)이 버튼 사이에 끼어 있다.
+  const railDivider = 11;
 
   const nav = ruleBody(hudStyles, '.bottom-nav', '--nav-btn');
   const navToken = nav.match(/--nav-btn: max\((\d+)px, calc\((\d+) \* var\(--u\)\)\)/);
@@ -309,10 +314,14 @@ test('오른쪽 레일·하단 메뉴는 화면 배율(--u)을 따라 줄되 320
   for (const width of [320, 360, 390, 430, 540]) {
     const u = uAt(width);
     const railSize = Math.max(railFloor, railBase * u);
-    const railEnd = railTop * u + 7 * railSize + 6 * railGap * u;
-    assert.ok(railSize >= 34, `${width}px 레일 버튼 ${railSize.toFixed(1)}px(터치 하한)`);
+    // 4개 + 더보기 + 상점 = 6칸, 사이 간격 5칸, 그 사이 구분선 한 칸.
+    const railEnd = railTop * u + 6 * railSize + 5 * railGap * u + railDivider * u;
+    assert.ok(railSize >= 42, `${width}px 레일 버튼 ${railSize.toFixed(1)}px(터치 하한)`);
     // 844px 높이 기준으로 레일 끝이 하단 공격 패드(아래 170px)보다 위여야 한다.
     assert.ok(railEnd <= 844 - 170, `${width}px 레일 끝 ${railEnd.toFixed(0)}px — 하단 패드 위`);
+    // A안은 예전 8칸(46u) 레일보다 낮아야 한다 — 랭킹을 넣고도 전장을 덜 가린다.
+    const beforeEnd = railTop * u + 8 * Math.max(34, 46 * u) + 7 * railGap * u;
+    assert.ok(railEnd < beforeEnd, `${width}px A안 레일(${railEnd.toFixed(0)}px)이 예전(${beforeEnd.toFixed(0)}px)보다 짧다`);
 
     const navSize = Math.max(navFloor, navBase * u);
     assert.ok(navSize >= 40, `${width}px 하단 버튼 ${navSize.toFixed(1)}px(터치 하한)`);

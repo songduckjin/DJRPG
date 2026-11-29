@@ -143,7 +143,7 @@
 .action:focus-visible { outline: 2px solid #f0d8a5; outline-offset: 3px; }
 @media (max-width: 399px) { .action-pad { bottom: calc(62 * var(--u)); } }
 
-.utility-nav { position: absolute; top: calc(env(safe-area-inset-top) + 64 * var(--u)); right: calc(8 * var(--u)); z-index: 3; display: flex; flex-direction: column; gap: calc(4 * var(--u)); --rail-btn: max(34px, calc(46 * var(--u))); }
+.utility-nav { position: absolute; top: calc(env(safe-area-inset-top) + 64 * var(--u)); right: calc(8 * var(--u)); z-index: 3; display: flex; flex-direction: column; gap: calc(4 * var(--u)); --rail-btn: max(42px, calc(44 * var(--u))); }
 .utility-nav button { position: relative; width: var(--rail-btn); height: var(--rail-btn); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: calc(2 * var(--u)); border: 0; border-radius: calc(9 * var(--u)); background: #17100d99; color: #e5d5ba; font: calc(9 * var(--u)) 'Noto Sans KR', sans-serif; box-shadow: 0 2px 5px #0005; }
 .utility-nav img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
 .utility-nav i { position: absolute; right: calc(1 * var(--u)); top: calc(1 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: #de352e; box-shadow: 0 1px 3px #0009; }
@@ -152,6 +152,24 @@
 /* 작업 261 — 글자 `◆` 대신 다이아 상자 그림(`/assets/shop/diamond_pack_v1.webp`)을 버튼 가득 채운다. 파란 테두리·발광은 그대로 둔다. */
 .utility-nav .shop-entry { padding: 0; overflow: hidden; border: 1px solid #6aa9ce; background: #0d1a22; box-shadow: 0 0 10px #5ebaff66, 0 2px 5px #0005; }
 .utility-nav .shop-entry img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+/* ── 레일 A안(2026-11-29): 상시 4개 → 구분선 → 더보기(···) → 상점 ───────────────────────────
+   레일 8개(395px)를 4개 + 두 칸(292px)으로 줄였다. `공지·보상·업적·설정`은 `더보기` 서랍(2×2 타일)으로
+   들어가고, 대신 더보기 버튼에 집계 빨간 점을 달았다 — 숨은 공지·보상을 모르고 지나치지 않게.
+   서랍은 레일 **왼쪽**에 붙는 팝오버라 전장을 거의 가리지 않는다(폭 202u). 값은 시안
+   `downloads/djrpg_ui_20261129/nav_option_a_390.png`·`nav_option_a_drawer_390.png` 그대로. */
+.utility-nav .rail-div { display: block; position: relative; height: calc(9 * var(--u)); margin: calc(1 * var(--u)) 0; }
+.utility-nav .rail-div::after { content: ''; position: absolute; left: calc(5 * var(--u)); right: calc(5 * var(--u)); top: 50%; height: 1px; background: #e8cfa14d; box-shadow: 0 1px 0 #00000066; }
+.utility-nav .rail-more { background: #1d1714e6 !important; border: 1px solid #6f5839; color: #f1d9a8; }
+.utility-nav .rail-more .glyph { font: 700 calc(22 * var(--u))/1 'Noto Sans KR', sans-serif; letter-spacing: calc(1 * var(--u)); transform: translateY(-3px); }
+.utility-nav [data-modal="powerRank"] { box-shadow: inset 0 0 0 1px #b8843f99, 0 2px 6px #0006; }
+.utility-nav .rail-drawer { position: absolute; right: calc(100% + 6 * var(--u)); top: calc(4 * var(--rail-btn) + 31 * var(--u)); width: calc(202 * var(--u)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8 * var(--u)); padding: calc(8 * var(--u)); border: 1px solid #6f5839; border-radius: calc(8 * var(--u)); background: linear-gradient(#241c19f7, #161110fa); box-shadow: 0 8px 24px #000c; }
+.utility-nav .rail-drawer[hidden] { display: none; }
+.utility-nav .rail-drawer::before { content: '더보기'; grid-column: 1 / -1; font: 700 calc(11 * var(--u))/1 'Noto Sans KR', sans-serif; color: #c9ae83; letter-spacing: .5px; padding: calc(1 * var(--u)) calc(2 * var(--u)) 0; }
+.utility-nav .rail-drawer button { width: auto; height: auto; min-height: calc(76 * var(--u)); align-content: center; gap: calc(4 * var(--u)); padding: calc(6 * var(--u)) calc(2 * var(--u)); border: 1px solid #4d3c2b; border-radius: calc(7 * var(--u)); background: #221a17; }
+.utility-nav .rail-drawer button img { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.utility-nav .rail-tile-label { font: calc(10.5 * var(--u))/1.2 'Noto Sans KR', sans-serif; color: #e6d3b2; }
+.utility-nav .rail-drawer .notice-new-badge { right: calc(4 * var(--u)); top: calc(4 * var(--u)); }
+.utility-nav .rail-drawer i { right: calc(4 * var(--u)); top: calc(4 * var(--u)); }
 .bottom-nav button { background: #17100dcc; border-radius: 9px; }
 .bottom-nav button[data-modal] img.nav-icon { opacity: 1; filter: drop-shadow(0 1px 2px #000); }
 /* 긴 화면에서만 뜻이 있는 세로 간격 보정 — 폭 비례 토큰은 높이를 모르므로 낮은 화면은 여기서 한 단계 줄인다. */
