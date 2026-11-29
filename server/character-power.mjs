@@ -33,6 +33,22 @@ export async function characterPower(save) {
 }
 
 /**
+ * 전투력 랭킹이 기록하는 값 (2026-11-29) — **현재 전투력**이고, 이벤트 버프는 뺀다.
+ *
+ * `totalStats(save, now)`는 마지막 인자로 기념 버프(공·방·체 +30%, `src/game/patchBuff.ts`)를 곱하는데,
+ * 랭킹 값이 버프 기간에 부풀면 안 되므로 버프 구간 밖 시각(`0`)으로 계산한다. `applyPatchBuff`는 구간 밖이면
+ * 입력을 그대로 돌려주므로 결과는 버프 없는 전투력이다. HUD는 버프 포함 값을 보여 주므로, 버프 기간에는
+ * 화면의 HUD 숫자가 랭킹 값보다 큰 것이 정상이다(랭킹 창 안내문이 그 차이를 설명한다).
+ *
+ * 화면과 같은 두 함수(`totalStats` → `combatPower`)를 그대로 부르므로 랭킹·HUD·내 정보가 서로 다른 식을
+ * 쓸 자리가 없다(`tests/power-rank-parity.test.mjs`).
+ */
+export async function rankingPower(save) {
+  const api = await load();
+  return api.combatPower(api.totalStats(api.parseSave(save), 0));
+}
+
+/**
  * `characters` 응답이 쓸 계산기 — `save => 전투력`(읽지 못한 세이브는 `undefined`).
  *
  * 저장본 하나가 깨졌다고 캐릭터 목록 전체가 500이 되면 그 계정은 캐릭터를 바꿀 수 없다.

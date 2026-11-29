@@ -254,6 +254,8 @@ test('이관 스크립트 목록이 스키마 표를 모두 덮는다(상점 5�
   assert.deepEqual([...MIGRATE_OPTIONAL].sort(), ['djrpg_announcements', 'djrpg_journey_requests', 'djrpg_meta',
     'djrpg_shop_entitlements', 'djrpg_shop_ledger', 'djrpg_shop_orders', 'djrpg_shop_requests', 'djrpg_shop_wallet',
     // 2026-11-24 무한 방어전 2표 — 이관 뒤에 생긴 표라 소스에 없으면 건너뛴다.
-    'djrpg_defense_records', 'djrpg_defense_attempts'].sort(),
+    'djrpg_defense_records', 'djrpg_defense_attempts',
+    // 2026-11-29 전투력 랭킹 — 이관 뒤에 생긴 표. 없으면 건너뛰고 각자 다음 flush가 채운다.
+    'djrpg_power_records'].sort(),
   '예전 공용 DB에 없을 수 있어 건너뛰는 표 목록이 바뀌었다 — 바꿀 이유를 주석에 적어라.');
 });

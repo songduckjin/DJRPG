@@ -33,6 +33,22 @@ export function marketSortIndexStatements() {
   return statements;
 }
 
+/**
+ * 전투력 랭킹 표(2026-11-29) — 캐릭터(`account_id`+`slot`) 한 행이다.
+ *
+ * 값은 **서버가 세이브 원문에서 계산한 현재 전투력**이고(이벤트 버프 제외), 행은 세이브 `flush` 트랜잭션이
+ * 전투력이 실제로 바뀔 때만 쓴다(`server/db/save.mjs`). `reached_at`은 그 전투력에 처음 도달한 시각이라
+ * 동점 정렬의 근거다(먼저 도달한 모험가가 위). 인덱스는 조회 정렬(`power DESC, reached_at, account_id, slot`)과
+ * 같은 순서로 둔다 — 상위 10 + 내 순위가 인덱스 순서로 끝난다.
+ *
+ * DDL 문자열은 **여기 한 곳**만 두고, `server/power-schema.mjs`가 이 목록을 그대로 실행한다(던전·방어전과
+ * 같은 "API 경로에서도 표 보장" 패턴). 기본 스키마가 함께 만들므로 세이브 경로에는 언제나 표가 있다.
+ */
+export const POWER_TABLE_STATEMENTS = Object.freeze([
+  `CREATE TABLE IF NOT EXISTS djrpg_power_records (account_id TEXT NOT NULL COLLATE NOCASE,slot INTEGER NOT NULL,name TEXT NOT NULL,job TEXT NOT NULL DEFAULT 'warrior',level INTEGER NOT NULL DEFAULT 1,power INTEGER NOT NULL,reached_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(account_id,slot))`,
+  'CREATE INDEX IF NOT EXISTS djrpg_power_rank ON djrpg_power_records(power DESC, reached_at, account_id, slot)'
+]);
+
 /** 표를 만드는 문장(전부 `CREATE TABLE IF NOT EXISTS`). 순서는 종전과 같다. */
 export function tableStatements() {
   return [
@@ -81,6 +97,9 @@ export function tableStatements() {
     , `CREATE TABLE IF NOT EXISTS djrpg_defense_records (account_id TEXT PRIMARY KEY COLLATE NOCASE,name TEXT NOT NULL,job TEXT NOT NULL DEFAULT 'warrior',level INTEGER NOT NULL DEFAULT 1,best_stage INTEGER NOT NULL,reached_at INTEGER NOT NULL,run_seconds INTEGER NOT NULL DEFAULT 0,verified INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL)`
     , 'CREATE INDEX IF NOT EXISTS djrpg_defense_rank ON djrpg_defense_records(best_stage DESC, reached_at, account_id)'
     , 'CREATE TABLE IF NOT EXISTS djrpg_defense_attempts (account_id TEXT PRIMARY KEY COLLATE NOCASE,run_id TEXT NOT NULL,seed INTEGER NOT NULL,started_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)'
+    // 전투력 랭킹(2026-11-29) — 세이브 flush가 이 표에 조건부 UPSERT를 하므로 저장 경로에도 표가 있어야 한다.
+    // 문장은 `POWER_TABLE_STATEMENTS` 한 곳에만 적는다(`server/power-schema.mjs`도 같은 목록을 실행한다).
+    , ...POWER_TABLE_STATEMENTS
   ];
 }
 

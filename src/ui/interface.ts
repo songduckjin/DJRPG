@@ -61,8 +61,8 @@ const navIcons = {
  *
  * `캐릭터`는 사용자 요청("캐릭터 전환버튼은 오른쪽 아이콘 추가")으로 생긴 자리다 — 예전에는 LV 배지를
  * 눌러 `캐릭터 선택`을 열었는데, LV 배지는 이제 `상세 스탯`을 열므로 전환 입구를 여기로 옮겼다.
- * `전투력 랭킹`(`powerRank`)은 송정심 님 측 랭킹 PR이 붙을 자리다 — 전용 아이콘이 아직 없어 트로피
- * (`utility_achievements.png`)를 임시로 쓰고, 지금은 `준비 중` 빈 창을 연다(`modals/powerRankModal.ts`).
+ * `전투력 랭킹`(`powerRank`)은 송정심 님 측 랭킹 PR이 붙는 자리다 — 전용 왕관 아이콘
+ * (`utility_power_rank.png`, 2026-11-29 A안 확정)을 쓰고, 창은 `modals/powerRankModal.ts`가 서버 순위 표를 그린다.
  *
  * 서랍 항목도 `data-modal`을 그대로 쓰므로 `interfaceControls`의 일괄 위임이 잡는다 — 그래서 서랍을
  * **초기 셸에 함께** 렌더한다(나중에 만들면 위임이 붙지 않는다).
@@ -71,7 +71,7 @@ const railEntries = [
   { modal: 'characters', label: '캐릭터' },
   { modal: 'mail', label: '우편함' },
   { modal: 'dungeon', label: '던전' },
-  { modal: 'powerRank', label: '전투력 랭킹', icon: 'utility_achievements' }
+  { modal: 'powerRank', label: '전투력 랭킹', icon: 'utility_power_rank' }
 ] as const;
 /** `더보기` 서랍(2×2 타일) — 공지·보상·업적·설정은 여전히 한 번 더 누르면 열린다(집계 점이 그 대가를 알린다). */
 const railDrawerEntries = [

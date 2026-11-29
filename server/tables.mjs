@@ -132,6 +132,10 @@ export const TABLES = Object.freeze([
     domain: 'defense', owner: 'account', accountColumn: 'account_id', onDelete: 'delete', onSeason: 'keep', migrate: 'optional', ddl: 'defense',
     note: '진행 중 도전(판 번호·시드·시작 시각). 시즌에는 남긴다 — 던전 도전 표와 같은 정책.'
   }),
+  entry('djrpg_power_records', {
+    domain: 'power', owner: 'character', accountColumn: 'account_id', onDelete: 'delete', onSeason: 'purge', migrate: 'optional', ddl: 'schema',
+    note: '전투력 랭킹(2026-11-29) — 캐릭터(`account_id`+`slot`)당 1행. 세이브 flush가 값이 바뀔 때만 쓴다. 시즌에는 던전·방어전 기록과 같이 비운다. 이관 뒤에 생긴 표라 예전 공용 DB에는 없을 수 있다.'
+  }),
   entry('djrpg_boss_days', {
     domain: 'world-boss', owner: 'global', accountColumn: null, onDelete: 'keep', onSeason: 'purge', migrate: 'required', ddl: 'world-boss',
     note: '그날의 보스 한 행(계정 열 없음). 계정 탈퇴와 무관하다.'

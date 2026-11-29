@@ -48,7 +48,9 @@ const LEGACY_ACCOUNT_TABLES = [
   'djrpg_boss_attempts', 'djrpg_boss_scores', 'djrpg_boss_rewards', 'djrpg_announcements',
   'djrpg_shop_wallet', 'djrpg_shop_orders', 'djrpg_shop_ledger', 'djrpg_shop_entitlements', 'djrpg_shop_requests',
   // 2026-11-24 무한 방어전 2표 — 순위 기록(탈퇴 시 지운다)과 진행 중 도전.
-  'djrpg_defense_records', 'djrpg_defense_attempts'
+  'djrpg_defense_records', 'djrpg_defense_attempts',
+  // 2026-11-29 전투력 랭킹 — 캐릭터별 순위 행(탈퇴 시 지운다).
+  'djrpg_power_records'
 ];
 const LEGACY_RESET_TABLES = [
   'djrpg_market', 'djrpg_market_events', 'djrpg_market_inbox', 'djrpg_market_requests', 'djrpg_journey_requests',
@@ -56,7 +58,9 @@ const LEGACY_RESET_TABLES = [
   'djrpg_dungeon_records', 'djrpg_boss_days', 'djrpg_boss_attempts', 'djrpg_boss_scores', 'djrpg_boss_rewards',
   'djrpg_journey', 'djrpg_save_requests', 'djrpg_save_versions', 'djrpg_announcements',
   // 2026-11-24 무한 방어전 순위 기록 — 시즌에는 비운다(던전 기록과 같다).
-  'djrpg_defense_records'
+  'djrpg_defense_records',
+  // 2026-11-29 전투력 랭킹 — 시즌에는 던전·방어전 기록처럼 비운다(합의된 시즌 초기화 기준).
+  'djrpg_power_records'
 ];
 /** 이관 목록은 **6개월 전 목록(22표)** 에 빠져 있던 상점 5표를 더한 27표다(작업 260에서 바로잡음). */
 const LEGACY_MIGRATE_TABLES = [
@@ -67,7 +71,9 @@ const LEGACY_MIGRATE_TABLES = [
   'djrpg_meta', 'djrpg_announcements', 'djrpg_dungeon_records', 'djrpg_dungeon_attempts',
   'djrpg_shop_wallet', 'djrpg_shop_orders', 'djrpg_shop_ledger', 'djrpg_shop_entitlements', 'djrpg_shop_requests',
   // 2026-11-24 무한 방어전 2표 — 순위 기록(탈퇴 시 지운다)과 진행 중 도전.
-  'djrpg_defense_records', 'djrpg_defense_attempts'
+  'djrpg_defense_records', 'djrpg_defense_attempts',
+  // 2026-11-29 전투력 랭킹 — 이관 뒤에 생긴 표라 예전 공용 DB에는 없을 수 있다(옵션).
+  'djrpg_power_records'
 ];
 
 /**
@@ -94,12 +100,12 @@ test('DDL 모듈별 목록이 실제 DDL과 맞는다', () => {
   for (const table of registry.DDL_TABLES.duplicated) assert.ok(['dungeon', 'defense'].includes(registry.tableSpec(table).ddl));
 });
 
-test('탈퇴 목록은 종전 22표 + 무한 방어전 2표와 집합이 같다', () => {
+test('탈퇴 목록은 종전 22표 + 무한 방어전 2표 + 전투력 랭킹 1표와 집합이 같다', () => {
   assert.deepEqual([...registry.ACCOUNT_TABLES].sort(), [...LEGACY_ACCOUNT_TABLES].sort());
   assert.deepEqual([...ACCOUNT_TABLES].sort(), [...LEGACY_ACCOUNT_TABLES].sort(), 'server/account-delete.mjs가 등록부에서 파생하지 않는다');
 });
 
-test('시즌 초기화 목록은 종전 17표 + 무한 방어전 기록 1표와 집합이 같다', () => {
+test('시즌 초기화 목록은 종전 17표 + 무한 방어전 기록 1표 + 전투력 랭킹 1표와 집합이 같다', () => {
   assert.deepEqual([...registry.RESET_TABLES].sort(), [...LEGACY_RESET_TABLES].sort());
   assert.deepEqual([...RESET_TABLES].sort(), [...LEGACY_RESET_TABLES].sort(), 'server/season.mjs가 등록부에서 파생하지 않는다');
   // 이용권은 목록이 아니라 별도 문장으로 비운다(결제 기록이 아니라 목록에서 분리해 둔 것 — 현행 동작).
@@ -110,7 +116,7 @@ test('시즌 초기화 목록은 종전 17표 + 무한 방어전 기록 1표와 
   }
 });
 
-test('이관 목록은 상점 5표·방어전 2표를 포함한 29표이고, 옵션 목록은 그 부분집합이다', () => {
+test('이관 목록은 상점 5표·방어전 2표·전투력 1표를 포함한 30표이고, 옵션 목록은 그 부분집합이다', () => {
   assert.deepEqual([...registry.MIGRATION_TABLES].sort(), [...LEGACY_MIGRATE_TABLES].sort());
   assert.deepEqual([...MIGRATE_TABLES].sort(), [...LEGACY_MIGRATE_TABLES].sort(), 'scripts/migrate-turso-db.mjs가 등록부에서 파생하지 않는다');
   assert.deepEqual([...MIGRATE_OPTIONAL].sort(), [...registry.OPTIONAL_TABLES].sort());

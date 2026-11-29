@@ -8,13 +8,15 @@
  *  ④ 도감 합집합(`부위:번호:등급` 810칸)
  *  ⑤ 금화는 `djrpg_account_profiles.shared_gold`로 분리
  *  ⑥ 여정 장부(`journeyOperation`) — `skipJourney`면 생략
- *  ⑦ revision 증가 + `djrpg_save_versions` + `djrpg_accounts.updated_at`
+ *  ⑦ 전투력 랭킹 행(조건부 UPSERT — 전투력이 바뀔 때만 쓴다, `server/power-record.mjs`)
+ *  ⑧ revision 증가 + `djrpg_save_versions` + `djrpg_accounts.updated_at`
  *
  * 시그니처·에러 코드(`INVALID_SAVE`·`INVALID_GOLD`·`CHARACTER_CONFLICT`)는 계약이라 그대로다.
  */
 import { fail } from './errors.mjs';
 import { clampSaveProgress, elapsedSince } from '../save-guard.mjs';
 import { journeyState, journeyOperation } from '../journey-state.mjs';
+import { powerRecordOperation } from '../power-record.mjs';
 
 /** 메인 사냥의 마지막 층 — 정의는 `src/game/progress.ts` 한 곳이고 `save-guard.mjs`를 거쳐 여기서 재export한다.
  *  (예전에는 이 파일에도 `20`을 적어 두었지만, PR-3에서 한 곳만 남겼다.) */
@@ -86,6 +88,11 @@ export async function writeSave(tx, row, save, operations = [], preserveCollecti
   if (!Number.isSafeInteger(save.gold) || save.gold < 0 || save.gold > 9_000_000_000_000) fail(400, 'INVALID_GOLD', '금화 값이 올바르지 않습니다.');
   if (Number(row.slot) < 1 || Number(row.slot) > Number(row.max_slots ?? 3)) fail(409, 'CHARACTER_CONFLICT', '현재 캐릭터를 다시 불러오세요.');
   if (!row.skipJourney) operations = [...operations, journeyOperation(row.id, await journeyState(tx, row, save))];
+  // 전투력 랭킹(2026-11-29) — 같은 트랜잭션에서 **전투력이 바뀔 때만** 한 행을 쓴다(`server/power-record.mjs`).
+  // 저장이 실패하면 랭킹도 바뀌지 않고, 값이 그대로인 유휴 flush는 행 쓰기 0이다. 게스트·미생성 슬롯은
+  // 이 문장 자체를 만들지 않는다. 랭킹 값은 세이브 원문에서 서버가 계산한 현재 전투력(이벤트 버프 제외)이다.
+  const powerRecord = await powerRecordOperation(row, save);
+  if (powerRecord) operations = [...operations, powerRecord];
   const revision = row.revision + 1;
   const characterSave = structuredClone(save);
   delete characterSave.gold;
