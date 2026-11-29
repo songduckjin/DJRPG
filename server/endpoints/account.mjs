@@ -196,6 +196,8 @@ async function accountHandler(request, { env = runtimeEnv(), createDbClient, leg
         await tx.execute({ sql: 'DELETE FROM djrpg_character_item_owners WHERE account_id=? AND slot=?', args: [id, slot] });
         await tx.execute({ sql: 'DELETE FROM djrpg_characters WHERE account_id=? AND slot=?', args: [id, slot] });
         await tx.execute({ sql: 'DELETE FROM djrpg_shop_entitlements WHERE account_id=? AND entitlement_key=?', args: [id, `idle_claim_${slot}`] });
+        // 그 캐릭터의 전투력 순위 행도 함께 지운다(2026-11-29) — 남기면 지운 캐릭터가 표에 남는다.
+        await tx.execute({ sql: 'DELETE FROM djrpg_power_records WHERE account_id=? AND slot=?', args: [id, slot] });
         await tx.execute({ sql: 'INSERT INTO djrpg_save_versions(account_id,revision) VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision', args: [id, latest.revision + 1] });
         return { ok: true, revision: latest.revision + 1 };
       });

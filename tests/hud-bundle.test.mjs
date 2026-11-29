@@ -146,16 +146,18 @@ test('LV 배지는 상세 스탯을 열고, 캐릭터 전환은 오른쪽 레일
   const rail = railMarkup();
   assert.match(rail, /^<button type="button" data-modal="characters" aria-label="캐릭터" title="캐릭터"><img src="\/assets\/icons\/utility_characters\.png"/, '레일 맨 위 캐릭터 버튼');
   assert.doesNotMatch(rail, /data-utility-dot="characters"/, '캐릭터 버튼에는 새 소식 점을 달지 않는다');
-  // A안(2026-11-29): 상시 4개(캐릭터·우편함·던전·전투력 랭킹) + 더보기 서랍 4개. 랭킹은 임시 트로피 아이콘.
+  // A안(2026-11-29): 상시 4개(캐릭터·우편함·던전·전투력 랭킹) + 더보기 서랍 4개. 랭킹은 전용 왕관 아이콘.
   for (const modal of ['characters', 'mail', 'dungeon', 'powerRank', 'notice', 'rewards', 'achievements', 'settings']) assert.match(rail, new RegExp(`data-modal="${modal}"`), `${modal} 유지`);
-  assert.match(rail, /data-modal="powerRank" aria-label="전투력 랭킹" title="전투력 랭킹"><img src="\/assets\/icons\/utility_achievements\.png"/, '랭킹은 전용 아이콘이 없어 트로피를 임시로 쓴다');
+  assert.match(rail, /data-modal="powerRank" aria-label="전투력 랭킹" title="전투력 랭킹"><img src="\/assets\/icons\/utility_power_rank\.png"/, '랭킹은 전용 왕관 아이콘(A안)을 쓴다');
   assert.match(rail, /class="rail-more" data-rail-drawer[^>]*aria-expanded="false"[^>]*><span class="glyph" aria-hidden="true">···<\/span><i class="rail-dot" data-rail-dot hidden><\/i>/, '더보기 = `···` + 집계 점');
   assert.match(interfaceSource, /<nav class="utility-nav" aria-label="편의 메뉴">\$\{railMarkup\(\)\}<\/nav>/, '레일이 railMarkup을 쓴다');
   // 아이콘 파일은 128×128 RGBA PNG(다른 유틸 아이콘과 같은 크기·형식).
-  const png = readFileSync(new URL('../public/assets/icons/utility_characters.png', import.meta.url));
-  assert.equal(png.readUInt32BE(16), 128, '너비 128');
-  assert.equal(png.readUInt32BE(20), 128, '높이 128');
-  assert.equal(png[25], 6, 'RGBA');
+  for (const name of ['utility_characters', 'utility_power_rank']) {
+    const png = readFileSync(new URL(`../public/assets/icons/${name}.png`, import.meta.url));
+    assert.equal(png.readUInt32BE(16), 128, `${name} 너비 128`);
+    assert.equal(png.readUInt32BE(20), 128, `${name} 높이 128`);
+    assert.equal(png[25], 6, `${name} RGBA(투명 배경)`);
+  }
 });
 
 test('상세 스탯은 전투가 쓰는 값 그대로 계산한다(방어 감소·치명 상한·초당 공격 포함)', () => {

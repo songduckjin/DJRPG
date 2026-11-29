@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './ts-loader.mjs';
-import { element } from './helpers/dom.mjs';
+import { element, one } from './helpers/dom.mjs';
 
 // 오른쪽 레일 A안 + 던전 UI 전체 개선 (2026-11-29, 대장님·송정심 님 측 최종 확정).
 // 설계안: `downloads/djrpg_ui_20261129/proposal.md` — ① 레일 4개 + 더보기 서랍 ② 전투력 랭킹 자리
@@ -12,6 +12,7 @@ const { toggleRailDrawer, closeRailDrawer, refreshRailDot, railDrawerOpen } = aw
 const { FieldHud, fieldHudMarkup } = await import('../src/ui/fieldHud.ts');
 const { MODALS } = await import('../src/ui/modalRegistry.ts');
 const { skills } = await import('../src/game/skills.ts');
+const { powerRankLiveFor } = await import('../src/game/powerRankLive.ts');
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const hudStyles = read('src/styles/hud.css');
@@ -126,18 +127,28 @@ test('레일 A안 — 서랍 열기/닫기·바깥 누르기·Esc 배선이 입�
   assert.match(hudStyles, /\.utility-nav \.rail-drawer\[hidden\] \{ display: none; \}/, '닫힌 서랍은 자리를 차지하지 않는다');
 });
 
-test('전투력 랭킹 자리 — 임시 트로피 아이콘 + 준비 중 빈 창(송정심 님 측 PR을 붙일 자리)', () => {
+test('전투력 랭킹 자리 — 전용 왕관 아이콘 + 서버 순위 표', () => {
   const rail = railMarkup();
-  assert.match(rail, /data-modal="powerRank" aria-label="전투력 랭킹"[^>]*><img src="\/assets\/icons\/utility_achievements\.png"/, '전용 아이콘이 없어 업적 트로피를 임시로 쓴다');
+  // 2026-11-29: 임시 트로피를 전용 왕관 에셋으로 교체했다(A안 확정) — 업적(서랍)은 트로피를 그대로 쓴다.
+  assert.match(rail, /data-modal="powerRank" aria-label="전투력 랭킹"[^>]*><img src="\/assets\/icons\/utility_power_rank\.png"/, '전투력 랭킹은 전용 아이콘을 쓴다');
+  assert.match(rail, /data-modal="achievements"[^>]*><img src="\/assets\/icons\/utility_achievements\.png"/, '업적은 트로피 아이콘 그대로');
   assert.equal(MODALS.powerRank.title, '전투력 랭킹');
   assert.equal(MODALS.powerRank.quietWhileHunting, true);
-  // 빈 창을 실제로 그려 본다 — 버튼을 눌렀는데 에러가 나면 안 된다.
+  // 창을 실제로 그려 본다 — 버튼을 눌렀는데 에러가 나면 안 된다(10초 캐시가 살아 있으면 요청 없이 그린다).
   withBrowserGlobals(() => {
     const dialog = element('div');
-    MODALS.powerRank.render({}, dialog);
+    const ui = { market: { sync: { session: { guest: false }, flushIfDirty: () => Promise.resolve(false) } }, world: { save: {} } };
+    const live = powerRankLiveFor(ui);
+    live.data = {
+      standing: { top: [{ rank: 1, name: '지존전사94', job: 'warrior', level: 30, power: 2612, reachedAt: 1, mine: false }], mine: { rank: 128, name: '정심', job: 'warrior', level: 27, power: 1842, reachedAt: 2, mine: true }, total: 152 },
+      guest: false, recorded: 1842, now: Date.now()
+    };
+    live.loadedAt = Date.now();
+    MODALS.powerRank.render(ui, dialog);
     const section = dialog.children[0];
     assert.equal(section.className, 'utility-content power-rank');
-    assert.match(section.children[0].textContent, /준비하고 있습니다/, '준비 중 안내');
+    assert.match(one(section, 'power-rank-name').textContent, /지존전사94/);
+    assert.match(one(section, 'power-own-place').textContent, /128위/, '내 순위 고정 바');
   });
 });
 
