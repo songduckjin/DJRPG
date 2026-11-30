@@ -57,9 +57,10 @@
 .defense-rules[open] .fold-close{display:inline}
 .defense-rules ul{display:grid;gap:3px;margin:0;padding:0 10px 9px;list-style:none}
 .defense-rules b{color:#e6c992}
-.defense-rank-heading,.defense-rank-row{grid-template-columns:34px 1fr 66px 86px}
+.defense-rank-heading,.defense-rank-row{grid-template-columns:30px 1fr 54px 76px 56px}
 .defense-rank-row span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .defense-rank-row span:nth-child(3){font-size:10px;color:#9d8a72}
+.defense-rank-row span:nth-child(5){font-size:10px;color:#b39b7a;font-variant-numeric:tabular-nums}
 
 /* ── 전투 화면 ────────────────────────────────────────────────────────── */
 .defense-field{background-color:#0d0a0a}

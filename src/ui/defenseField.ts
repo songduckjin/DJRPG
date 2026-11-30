@@ -70,7 +70,7 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
   field.setAttribute('role', 'region');
   field.setAttribute('aria-label', '무한 방어전');
   field.innerHTML = `<div class="dungeon-field-canvas"></div><div class="defense-trail" aria-hidden="true"></div>
-    ${fieldHudMarkup({ title: '무한 방어전', kind: '일반', heading: 'WAVE 1', chips: [{ key: 'remain', text: '남은 적 8' }, { key: 'kills', text: '처치 0' }, { key: 'gold', text: '금화 0', muted: true }, { key: 'clock', text: '30:00', muted: true }], help: ['적이 방어선 없이 직접 다가옵니다 — 사수형 25% · 돌진형 20%.', '웨이브를 막으면 최대 체력 15%를 회복합니다.', '처치 보상은 필드의 1.8배입니다.'] })}
+    ${fieldHudMarkup({ title: '무한 방어전', kind: '일반', heading: 'WAVE 1', chips: [{ key: 'remain', text: '남은 적 8' }, { key: 'kills', text: '처치 0' }, { key: 'gold', text: '금화 0', muted: true }, { key: 'clock', text: '30:00', muted: true }], help: ['적이 방어선 없이 직접 다가옵니다 — 사수형 25% · 돌진형 20%.', `남은 적이 있어도 ${DEFENSE_TUNING.overlapSeconds}초마다 다음 웨이브가 겹쳐 옵니다.`, '웨이브를 막으면 최대 체력 15%를 회복합니다.', `처치 보상은 필드의 ${DEFENSE_TUNING.killRewardScale}배입니다.`] })}
     <div class="defense-stage-banner" aria-live="polite"></div>
     <div class="dungeon-battle-result" hidden></div>`;
   field.querySelector('.dungeon-battle-hud')?.classList.add('defense-battle-hud');
@@ -280,14 +280,15 @@ export function openDefenseField(ui: Interface, lobby: HTMLElement): void {
         hud.setChip('clock', `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`);
         hud.setHeading(`WAVE ${battle.stage}`);
         hud.setKind(battle.bossStage ? '보스' : battle.eliteWave ? '정예' : '일반');
-        hud.setChip('remain', `남은 적 ${battle.remaining}`);
+        hud.setChip('remain', battle.activeWaves > 1 ? `남은 적 ${battle.remaining} · ${battle.activeWaves}웨이브` : `남은 적 ${battle.remaining}`);
         hud.setChip('kills', `처치 ${battle.world.slain}`);
         hud.setChip('gold', `금화 ${battle.world.gold.toLocaleString('ko-KR')}`);
-        // 웨이브가 오르면 가운데에 크게 한 번 알린다.
+        // 웨이브가 오르면 가운데에 크게 한 번 알린다 — 남은 적이 있는 채로 붙었으면 '겹침'을 함께 적는다.
         if (battle.stage !== lastStage && !battle.finished) {
           lastStage = battle.stage;
           const banner = get<HTMLElement>('.defense-stage-banner');
-          banner.textContent = battle.bossStage ? `WAVE ${battle.stage} · 보스` : battle.eliteWave ? `WAVE ${battle.stage} · 정예` : `WAVE ${battle.stage}`;
+          const overlap = battle.activeWaves > 1 ? ' · 겹침' : '';
+          banner.textContent = battle.bossStage ? `WAVE ${battle.stage} · 보스${overlap}` : battle.eliteWave ? `WAVE ${battle.stage} · 정예${overlap}` : `WAVE ${battle.stage}${overlap}`;
           banner.classList.add('is-show');
           window.clearTimeout(bannerTimer);
           bannerTimer = window.setTimeout(() => banner.classList.remove('is-show'), 1400);

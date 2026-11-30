@@ -16,6 +16,12 @@
  * v3(2026-11-25): 15웨이브부터 웨이브마다 몹 체력 ×1.13·적 1타 ×1.25를 더해 30웨이브가 벽이 된다
  * (`defenseHpWaveScale`·`defenseDmgWaveScale`). 1~14웨이브는 v2와 같다.
  *
+ * v4(2026-11-30): **겹침 스폰** — 웨이브가 시작한 뒤 `overlapSeconds`(12초)가 지나면 남은 적이 있어도
+ * 다음 웨이브가 함께 시작한다(웨이브 하나를 상태 배열 `ActiveWave`로 들고, 살아 있는 웨이브마다 자기
+ * 스폰 간격으로 적을 세운다). 필드가 비면 간격을 기다리지 않고 바로 다음 웨이브를 세운다. 회복·마일스톤은
+ * "그 웨이브 몫을 다 세우고 다 처치했을 때" 한 번이고, 처치 보상의 기준 층은 **그 적이 나온 웨이브**다.
+ * `DEFENSE_TUNING.overlapSeconds`가 0이면 v3와 완전히 같은 판이 된다.
+ *
  * 좌표: 화면은 아이소메트릭 투영(`projectArenaPoint`)을 그대로 쓴다 — 화면 세로는 `x+y`, 가로는 `x-y`다.
  * 그래서 이 모드의 자리는 (가로 `u = x-y`, 세로 `v = x+y`)로 적고, 월드 좌표는 `x=(u+v)/2, y=(v-u)/2`다.
  *
@@ -81,6 +87,24 @@ export const DEFENSE_ELITE_HP_SCALE = 2;
 export const DEFENSE_ENEMY_FLOOR_CAP = DEFENSE_TUNING.enemyFloorCap;
 /** 보상 기준 층의 상한 — 서버 저장 가드의 `MAX_FLOOR`(20)와 같은 값이다. */
 export const DEFENSE_REWARD_FLOOR_CAP = 20;
+
+/**
+ * 한 웨이브의 스폰 상태 — 겹침 규칙(v4)에서는 이전 웨이브가 남아 있어도 다음 웨이브가 함께 살아 있다.
+ * 목록 순서가 곧 시작 순서라 마일스톤·회복도 그 순서로 들어간다.
+ */
+type ActiveWave = {
+  /** 이 웨이브의 번호(난이도·보상 기준). */
+  stage: number;
+  /** 아직 세우지 않은 적 수. */
+  spawnLeft: number;
+  /** 스폰 타이머(초). */
+  spawnClock: number;
+  /** 이 웨이브의 보스를 이미 세웠는가. */
+  bossSpawned: boolean;
+};
+
+/** 적이 어느 웨이브에서 나왔는가 — 보상 기준 층은 '지금 웨이브'가 아니라 그 적의 웨이브다(확정 규칙 ⑥). */
+const enemyWaveRef = new WeakMap<Enemy, ActiveWave>();
 
 /** 적 종류 — 근접 55% / 돌진 20% / 사수 25%. 보스는 항상 근접이다. */
 export type DefenseEnemyKind = 'melee' | 'charger' | 'ranged';
@@ -323,7 +347,8 @@ class DefenseWorld extends CombatEngine {
    * **직접** 부른다 — 상수를 복사하지 않으므로 PR #347(드랍률 ÷10)이 머지되면 이 모드도 자동으로 따라간다.
    */
   private dropLoot(enemy: Enemy): void {
-    const floor = defenseRewardFloor(this.stage);
+    // 겹침으로 뒤늦게 죽은 잔당은 **자기 웨이브**의 보상 층을 따른다(지금 웨이브를 쓰면 더 높은 층이 된다).
+    const floor = defenseRewardFloor(enemyWaveRef.get(enemy)?.stage ?? this.stage);
     const job = this.save.job ?? 'warrior';
     const t = DEFENSE_TUNING;
     const reward = applyKillReward(this.save, { floor, boss: enemy.boss, elite: !!enemy.elite });
@@ -365,14 +390,12 @@ export class DefenseBattle {
   outcome: 'dead' | 'timeout' | null = null;
   private rng?: Random;
   private traceValues: number[] = [];
-  /** 이 웨이브에 아직 소환하지 않은 적 수와 스폰 타이머. */
-  private spawnLeft = 0;
-  private spawnClock = 0;
+  /** 지금 살아 있는 웨이브들 — 겹침 규칙에서는 이전 웨이브가 남아 있어도 새 웨이브가 붙는다. */
+  private waves: ActiveWave[] = [];
+  /** 마지막 웨이브가 시작한 뒤 흐른 시간(초) — 다음 웨이브를 겹쳐 세울 시각을 잰다. */
+  private waveClock = 0;
   /** 적의 캐릭터 타격 간격(0.9초) — 한 번에 한 마리만 때린다(던전과 같다). */
   private hitCooldown = 0;
-  private bossSpawned = false;
-  /** 이 웨이브에서 세운 적 수(편성 줄 번호). */
-  private spawned = 0;
   /** 이 웨이브를 막을 때 회복한 양 — 결과·테스트가 읽는다. */
   private healed = 0;
 
@@ -409,8 +432,10 @@ export class DefenseBattle {
   get eliteWave(): boolean { return defenseEliteWave(this.stage); }
   /** 지금 웨이브에서 처치해야 하는 총 마리 수(화면 표시용). */
   get stageTarget(): number { return defenseStageEnemyCount(this.stage); }
-  /** 남은 적(아직 소환하지 않은 수 + 살아 있는 수). */
-  get remaining(): number { return this.spawnLeft + this.world.enemies.length; }
+  /** 남은 적(살아 있는 웨이브들의 미소환 수 + 필드에 살아 있는 수) — 겹치면 두 웨이브 몫이 함께 잡힌다. */
+  get remaining(): number { return this.waves.reduce((sum, wave) => sum + wave.spawnLeft, 0) + this.world.enemies.length; }
+  /** 지금 함께 살아 있는 웨이브 수 — 화면이 겹침을 알리는 데 쓴다(1이면 겹치지 않았다). */
+  get activeWaves(): number { return this.waves.length; }
   /** 다음 적 타격까지 남은 시간(초) — 화면이 사수형 예고를 그리는 데 쓴다. */
   get nextStrikeIn(): number { return this.hitCooldown; }
   /** 마지막 웨이브를 막으며 회복한 양 — 0이면 아직 막은 웨이브가 없다. */
@@ -429,20 +454,23 @@ export class DefenseBattle {
 
   /** 이 웨이브의 적을 세운다. 웨이브가 시작하면 첫 한 마리는 곧바로 나온다. */
   private startWave(): void {
-    this.spawnLeft = defenseWaveSizes(this.stage)[0];
-    this.spawnClock = 0;
-    this.spawned = 0;
-    this.bossSpawned = false;
-    if (this.spawnLeft > 0) this.spawnEnemy();
+    const wave: ActiveWave = {
+      stage: this.stage,
+      spawnLeft: defenseWaveSizes(this.stage)[0],
+      spawnClock: 0,
+      bossSpawned: false
+    };
+    this.waves.push(wave);
+    if (wave.spawnLeft > 0) this.spawnEnemy(wave);
   }
 
-  private spawnEnemy(): void {
-    const stage = this.stage;
+  private spawnEnemy(wave: ActiveWave): void {
+    const stage = wave.stage;
     const bossWave = defenseBossStage(stage);
-    const boss = bossWave && !this.bossSpawned;
-    if (boss) this.bossSpawned = true;
+    const boss = bossWave && !wave.bossSpawned;
+    if (boss) wave.bossSpawned = true;
     // 정예 웨이브의 마지막 한 마리(보스 제외)는 정예 — 체력 2배.
-    const elite = !bossWave && defenseEliteWave(stage) && this.spawnLeft === 1;
+    const elite = !bossWave && defenseEliteWave(stage) && wave.spawnLeft === 1;
     const lane = DEFENSE_LANES[Math.min(DEFENSE_LANES.length - 1, Math.floor(random() * DEFENSE_LANES.length))];
     const u = lane + (random() * 2 - 1) * DEFENSE_SPAWN_JITTER;
     const point = defensePoint(u, DEFENSE_SPAWN_V);
@@ -457,9 +485,9 @@ export class DefenseBattle {
     };
     enemyKinds.set(enemy, kind);
     enemyAges.set(enemy, 0);
+    enemyWaveRef.set(enemy, wave);
     this.world.enemies.push(enemy);
-    this.spawnLeft--;
-    this.spawned++;
+    wave.spawnLeft--;
   }
 
   /**
@@ -511,30 +539,64 @@ export class DefenseBattle {
       }
     }
     if (this.world.player.hp <= 0) { this.outcome = 'dead'; this.finished = true; return; }
-    // 스폰 — 이 웨이브의 적이 남아 있으면 간격마다 한 마리씩(동시 생존 상한 안에서).
-    if (this.spawnLeft > 0) {
-      this.spawnClock += dt;
-      const interval = defenseSpawnSeconds(this.stage);
-      while (this.spawnLeft > 0 && this.spawnClock >= interval && this.world.enemies.length < DEFENSE_TUNING.maxAlive) {
-        this.spawnClock -= interval;
-        this.spawnEnemy();
+    // 스폰 — 살아 있는 웨이브마다 자기 간격으로 한 마리씩(동시 생존 상한 안에서).
+    for (const wave of this.waves) {
+      if (wave.spawnLeft <= 0) continue;
+      wave.spawnClock += dt;
+      const interval = defenseSpawnSeconds(wave.stage);
+      while (wave.spawnLeft > 0 && wave.spawnClock >= interval && this.world.enemies.length < DEFENSE_TUNING.maxAlive) {
+        wave.spawnClock -= interval;
+        this.spawnEnemy(wave);
       }
-    } else if (!this.world.enemies.length) {
-      // 이 웨이브를 막았다 — 마일스톤 보너스를 먼저 주고 다음 웨이브로 넘어간다.
-      this.world.milestone(this.stage);
-      if (this.stage < DEFENSE_MAX_STAGE) {
+    }
+    // 자기 몫을 다 세우고 다 죽은 웨이브는 '막은 웨이브'다 — 마일스톤·회복은 여기서 한 번.
+    this.reconcileWaves();
+    const overlap = DEFENSE_TUNING.overlapSeconds;
+    if (overlap > 0) {
+      // 겹침 규칙(v4) — 웨이브가 시작한 뒤 `overlapSeconds`마다 다음 웨이브가 붙는다(간격은 '상한').
+      // 필드가 비면 기다리지 않고 바로 다음 웨이브를 세운다(`overlapEarlyNext`).
+      this.waveClock += dt;
+      const idle = DEFENSE_TUNING.overlapEarlyNext > 0 && !this.waves.length;
+      if (this.waveClock >= overlap || idle) {
+        if (this.stage >= DEFENSE_MAX_STAGE) { this.outcome = 'timeout'; this.finished = true; return; }
         this.stage++;
         this.world.stage = this.stage;
         this.world.descentSpeed = defenseDescentSpeed(this.stage);
-      } else {
-        this.outcome = 'timeout';
-        this.finished = true;
-        return;
+        this.waveClock = 0;
+        this.startWave();
       }
-      this.healOnWaveClear();
+    } else if (!this.waves.length) {
+      // 종전 규칙(`overlapSeconds` 0) — 이 웨이브를 막았을 때만 다음 웨이브로 넘어간다.
+      if (this.stage >= DEFENSE_MAX_STAGE) { this.outcome = 'timeout'; this.finished = true; return; }
+      this.stage++;
+      this.world.stage = this.stage;
+      this.world.descentSpeed = defenseDescentSpeed(this.stage);
       this.startWave();
     }
     if (this.elapsed >= DEFENSE_RUN_SECONDS) { this.outcome = 'timeout'; this.finished = true; }
+  }
+
+  /**
+   * 막은 웨이브를 걷어낸다 — 그 웨이브 몫을 다 세웠고(`spawnLeft` 0) 살아 있는 적이 없으면 막은 것이다.
+   *
+   * 겹침 규칙에서는 이전 웨이브가 남은 채 다음 웨이브가 시작되므로, "필드가 비었다"가 아니라
+   * **웨이브 단위**로 판정해야 한다(확정 규칙 ③·④). 마일스톤과 회복 15%는 막은 웨이브마다 한 번,
+   * 시작 순서대로 들어간다.
+   */
+  private reconcileWaves(): void {
+    if (!this.waves.length) return;
+    const living = new Set<ActiveWave>();
+    for (const enemy of this.world.enemies) {
+      const wave = enemyWaveRef.get(enemy);
+      if (wave) living.add(wave);
+    }
+    const cleared = this.waves.filter(wave => wave.spawnLeft === 0 && !living.has(wave));
+    if (!cleared.length) return;
+    this.waves = this.waves.filter(wave => !cleared.includes(wave));
+    for (const wave of cleared) {
+      this.world.milestone(wave.stage);
+      this.healOnWaveClear();
+    }
   }
 
   /** 웨이브를 막았을 때의 회복 — 최대 체력의 15%. */
@@ -616,6 +678,32 @@ export function defenseSpawnFloorSeconds(stage: number): number {
   const last = Math.max(1, Math.min(DEFENSE_MAX_STAGE, Math.floor(stage)));
   for (let s = 1; s <= last; s++) total += defenseStageEnemyCount(s) * defenseSpawnSeconds(s);
   return total;
+}
+
+/**
+ * 겹침 규칙(v4)에서 그 웨이브에 도달하는 이론 최소 시간(초).
+ *
+ * 웨이브가 `overlapSeconds`마다 시작되므로 N웨이브는 `(N-1) × 간격` 뒤에 시작하고, 그 직후에 쓰러지면
+ * 판이 끝난다. 종전 `defenseSpawnFloorSeconds`(한 웨이브씩 전멸 후 다음)를 그대로 최소 시간으로 쓰면
+ * 정상 판이 `DEFENSE_TOO_FAST`로 거부되므로, 서버는 둘 중 **낮은 쪽**을 쓴다. `overlapSeconds`가 0이면 0.
+ */
+export function defenseOverlapFloorSeconds(stage: number): number {
+  const t = DEFENSE_TUNING;
+  if (!(t.overlapSeconds > 0)) return 0;
+  const last = Math.max(1, Math.min(DEFENSE_MAX_STAGE, Math.floor(Number.isFinite(stage) ? stage : 1)));
+  return (last - 1) * t.overlapSeconds;
+}
+
+/**
+ * 겹침 규칙에서 "앞 웨이브는 모두 막았다"는 전제가 깨지는 최대 마릿수 — 바로 앞 두 웨이브 몫.
+ *
+ * 앞 웨이브의 잔당이 남아 있는 채로 다음 웨이브가 시작될 수 있으므로, 서버 처치 하한은 그만큼 낮춘다.
+ * `overlapSeconds`가 0이면 0(종전과 같은 하한 = 앞 웨이브 전부 처치).
+ */
+export function defenseOverlapKillSlack(stage: number): number {
+  if (!(DEFENSE_TUNING.overlapSeconds > 0)) return 0;
+  const last = Math.max(1, Math.min(DEFENSE_MAX_STAGE, Math.floor(Number.isFinite(stage) ? stage : 1)));
+  return defenseStageEnemyCount(Math.max(1, last - 1)) + defenseStageEnemyCount(Math.max(1, last - 2));
 }
 
 /** 그 웨이브까지 나오는 적들의 체력 합 — 최소 시간의 두 번째 근거(처치 불가능한 주장을 막는다). */

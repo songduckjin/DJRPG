@@ -237,7 +237,8 @@ test('두 전장이 같은 fieldHud를 쓰고, `남은 8`은 `남은 적 8`이 �
     assert.doesNotMatch(source, /dungeon-battle-record/, '예전 타이머 줄이 없다');
   }
   assert.match(defenseFieldSource, /text: '남은 적 8'/, '처음부터 `남은 적`');
-  assert.match(defenseFieldSource, /hud\.setChip\('remain', `남은 적 \$\{battle\.remaining\}`\)/, '프레임마다 `남은 적 N`');
+  // v4 겹침 — 남은 적에 함께 살아 있는 웨이브 수를 덧붙일 수 있다(칩 문구는 `남은 적 N` 그대로).
+  assert.match(defenseFieldSource, /hud\.setChip\('remain',[^\n]*`남은 적 \$\{battle\.remaining\}/, '프레임마다 `남은 적 N`');
   assert.match(dungeonFieldSource, /chips:\[\{key:'wave'/, '던전 HUD 칩');
   assert.match(dungeonFieldSource, /hud\.setChip\('kills'/, '처치 칩');
   assert.match(defenseFieldSource, /hud\.setKind\(/, '무한 방어전은 제목 뒤 상태를 바꾼다');

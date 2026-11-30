@@ -199,8 +199,9 @@ test('실패해도 그때까지 먹은 금화·경험치·아이템은 남는다
   assert.match(summary.digest, /^[0-9a-f]{8}$/);
 });
 
-test('처치 보상은 ×1.8, 보스 확정 장비는 2개다', () => {
-  assert.equal(DEFENSE_TUNING.killRewardScale, 1.8);
+test('처치 보상은 ×1.3, 보스 확정 장비는 2개다', () => {
+  // v4 겹침 스폰으로 웨이브 시계가 빨라져 시간당 처치가 늘었다 — 배율을 ×1.8 → ×1.3으로 낮춰 시간당 보상을 맞춘다.
+  assert.equal(DEFENSE_TUNING.killRewardScale, 1.3);
   assert.equal(DEFENSE_TUNING.bossDropCount, 2);
   const save = armed();
   const plain = killReward(save, { floor: 3 });

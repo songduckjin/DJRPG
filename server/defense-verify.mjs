@@ -19,7 +19,8 @@
 import { parseSave } from '../src/game/store.ts';
 import {
   DEFENSE_STEP, DEFENSE_MAX_STEPS, DEFENSE_RUN_SECONDS, defenseBattleSummary, runDefenseBattle,
-  defenseSpawnFloorSeconds, defenseStageHpSum, defenseStageEnemyCount, DEFENSE_MAX_STAGE
+  defenseSpawnFloorSeconds, defenseStageHpSum, defenseStageEnemyCount, DEFENSE_MAX_STAGE,
+  defenseOverlapFloorSeconds, defenseOverlapKillSlack
 } from '../src/game/dungeon/defenseBattle.ts';
 import { totalStats } from '../src/game/store.ts';
 import { HITS_PER_SECOND_CAP, basicAttackPower } from '../src/game/battle/formulas.ts';
@@ -52,9 +53,13 @@ export function defenseMaxDps(save) {
 export function requiredDefenseSeconds(save, stage) {
   const parsed = parseSave(save, save?.accountId);
   const spawnFloor = defenseSpawnFloorSeconds(stage) * .75;
+  // 겹침 스폰(v4) — 웨이브가 `overlapSeconds`마다 겹쳐 시작하므로 "한 웨이브씩 전멸" 전제의 스폰 하한은
+  // 정상 판을 거부한다. 이론 최소((웨이브-1)×간격)와 비교해 더 낮은 쪽을 쓴다(간격보다 정밀할 수는 없다).
+  const overlapFloor = defenseOverlapFloorSeconds(stage);
+  const timeFloor = overlapFloor > 0 ? Math.min(spawnFloor, overlapFloor) : spawnFloor;
   const maxDps = defenseMaxDps(parsed);
   const hpFloor = defenseStageHpSum(stage) / maxDps * .9;
-  return Math.max(DEFENSE_MIN_SECONDS, Math.round(Math.max(spawnFloor, hpFloor)));
+  return Math.max(DEFENSE_MIN_SECONDS, Math.round(Math.max(timeFloor, hpFloor)));
 }
 
 /** 그 세이브로 그 시드의 판을 `steps` 스텝까지 리플레이한다. */
@@ -64,11 +69,18 @@ export function replayDefenseRun(save, seed, steps) {
   return { stage: battle.stage, kills: battle.world.slain, steps: battle.steps, summary: defenseBattleSummary(battle), finished: battle.finished };
 }
 
-/** 그 스테이지까지 처치해야 하는 최소·최대 마리 수 — 도달했다면 앞 스테이지는 모두 막았다. */
+/**
+ * 그 스테이지까지 처치해야 하는 최소·최대 마리 수.
+ *
+ * 종전 하한은 "도달한 웨이브 앞은 모두 막았다"는 가정이었는데, 겹침 규칙에서는 남은 적이 있어도 다음
+ * 웨이브가 시작되므로 그 가정이 깨진다(시뮬레이션: 12초에서 45판 중 33판이 하한 미달, 최대 −10킬).
+ * 그래서 마지막 두 웨이브 몫(`defenseOverlapKillSlack`)만큼 하한을 낮춘다 — 상한은 그대로다(죽은 순간
+ * 세워진 웨이브까지만 처치할 수 있다). `overlapSeconds`가 0이면 종전과 같은 값이다.
+ */
 export function defenseKillBounds(stage) {
   let cleared = 0;
   for (let s = 1; s < stage; s++) cleared += defenseStageEnemyCount(s);
-  return { lower: cleared, upper: cleared + defenseStageEnemyCount(stage) };
+  return { lower: Math.max(0, cleared - defenseOverlapKillSlack(stage)), upper: cleared + defenseStageEnemyCount(stage) };
 }
 
 /**

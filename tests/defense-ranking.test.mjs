@@ -69,6 +69,8 @@ test('방어전 순위는 검증된 판만 기록하고, 동점은 먼저 도달
     assert.equal(one.result.verified, true, '2분 안에 끝난 판은 리플레이까지 확인한다');
     assert.deepEqual(one.result.standing.top.map(row => [row.rank, row.name, row.bestStage, row.mine]), [[1, '가람', one.summary.stages, true]]);
     assert.equal(one.result.standing.mine.rank, 1);
+    // v4 — 랭킹은 최고 웨이브와 함께 그 기록을 세운 판의 생존 시간을 돌려준다(기존 기록은 0으로 남는다).
+    assert.equal(one.result.standing.top[0].runSeconds, Math.round(one.summary.seconds));
 
     // 진행 중인 도전이 있는데 다른 판 번호로 보내면 거부한다.
     await operation(first, 'start', 3_000_000);
@@ -84,6 +86,7 @@ test('방어전 순위는 검증된 판만 기록하고, 동점은 먼저 도달
     const list = await (await defenseEndpoint(post('defense', { action: 'list' }, first.token), options)).json();
     assert.deepEqual(list.standing.top.map(row => [row.rank, row.name]), [[1, '가람'], [2, '누리']]);
     assert.equal(list.standing.mine.rank, 1);
+    assert.equal(list.standing.top[0].runSeconds, Math.round(one.summary.seconds), '목록 조회도 생존 시간을 싣는다');
 
     // 세이브의 방어전 스테이지는 검증된 기록 +1까지만 저장된다.
     const inflated = await accountEndpoint(post('account', { action: 'save', revision: first.revision, characterSlot: 1, save: { ...first.save, defenseStage: 60 } }, first.token), options);
