@@ -13,7 +13,21 @@ import type { DefenseBattleSummary } from './dungeon/defenseBattle';
 export type DefenseRecord = {
   rank?: number; name: string; job?: string; level?: number;
   bestStage: number; reachedAt: number; mine?: boolean; verified?: boolean;
+  /** 그 기록(최고 웨이브)을 세운 판의 생존 시간(초) — v3 이전 기록은 0이다. */
+  runSeconds?: number;
 };
+
+/**
+ * 생존 시간 표기 — 순위 표·내 순위 줄이 쓴다(`7:12`). 기록이 없거나 0이면 `—`.
+ *
+ * v4 겹침 스폰부터 웨이브 번호가 '시계' 성격을 갖기 시작해, 랭킹은 웨이브와 생존 시간을 함께 보여 준다.
+ */
+export function defenseDurationText(seconds?: number): string {
+  const value = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!value) return '—';
+  const minutes = Math.floor(value / 60), rest = value % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
 export type DefenseStanding = { top: DefenseRecord[]; mine?: DefenseRecord; total: number };
 export type DefenseData = { standing: DefenseStanding; guest: boolean; recorded: number; now: number; verified?: boolean };
 /** `start`가 돌려주는 도전 한 건 — 서버가 정한 판 번호·시드·시작 시각. */

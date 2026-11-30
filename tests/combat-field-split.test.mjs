@@ -60,9 +60,13 @@ test('서버 클로저는 전투 엔진과 그 의존(경계·보스 드랍)만 
   // 2026-11-25 무한 방어전 v3: 벽 구간 배율(`defenseHpWaveScale`·`defenseDmgWaveScale`)과 마일스톤·보상
   // 배율이 `defenseBattle.ts`(+39줄)·`defenseTuning.ts`(+24줄)에 붙어 실측 **24파일/5,321줄**. 파일 수는
   // 그대로(새 모듈 없음)이고 둘 다 순수 전투·밸런스 모듈이라 상한만 5,300 → 5,400으로 올린다.
+  // 2026-11-30 무한 방어전 v4(12초 겹침): 웨이브를 상태 배열(`ActiveWave`)로 들고 웨이브 단위로
+  // 마일스톤·회복을 판정하는 규칙이 `defenseBattle.ts`(+~130줄)·겹침 상수가 `defenseTuning.ts`(+~20줄)에
+  // 붙어 실측 **24파일/5,473줄**. 파일 수는 그대로이고 새 의존도 없다(여전히 순수 전투·밸런스 모듈) —
+  // 상한만 5,400 → 5,600으로 올린다. 필드 모듈 누출 가드는 위 파일 목록 검사가 맡는다.
   const total = src.reduce((sum, file) => sum + lineCount(file), 0);
   assert(src.length <= 25, `서버가 닿는 src 파일이 ${src.length}개다 — 필드 모듈이 다시 들어왔는지 확인하라`);
-  assert(total <= 5400, `서버가 닿는 src 코드가 ${total}줄이다 — 필드 모듈이 다시 들어왔는지 확인하라`);
+  assert(total <= 5600, `서버가 닿는 src 코드가 ${total}줄이다 — 필드 모듈이 다시 들어왔는지 확인하라`);
 });
 
 const { CombatEngine } = await import('../src/game/combat/engine.ts');

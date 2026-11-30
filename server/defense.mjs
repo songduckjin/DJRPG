@@ -28,7 +28,7 @@ const levelOf = save => Number.isSafeInteger(Number(save?.level)) ? Math.max(1, 
 async function standing(reader, id) {
   const [rows, total] = await reader.batch([
     { sql: `WITH ranked AS (
-      SELECT account_id,name,job,level,best_stage,reached_at,verified,ROW_NUMBER() OVER (ORDER BY best_stage DESC,reached_at,account_id) AS rank
+      SELECT account_id,name,job,level,best_stage,reached_at,run_seconds,verified,ROW_NUMBER() OVER (ORDER BY best_stage DESC,reached_at,account_id) AS rank
       FROM djrpg_defense_records WHERE best_stage>0
     ), mine AS (SELECT rank FROM ranked WHERE account_id=? COLLATE NOCASE)
     SELECT r.* FROM ranked r LEFT JOIN mine m ON 1=1 WHERE r.rank<=10 OR r.rank=m.rank ORDER BY r.rank`, args: [id] },
@@ -38,6 +38,8 @@ async function standing(reader, id) {
   const map = row => ({
     rank: Number(row.rank), name: row.name, job: row.job ?? 'warrior', level: Number(row.level ?? 1),
     bestStage: Number(row.best_stage), reachedAt: Number(row.reached_at), verified: Number(row.verified) === 1,
+    // 그 기록을 세운 판의 생존 시간(초). v3 이전 기록은 0으로 남아 있으므로 화면이 '—'로 그린다(기록은 유지).
+    runSeconds: Math.max(0, Number(row.run_seconds ?? 0)),
     mine: String(row.account_id).toLowerCase() === lower
   });
   const own = rows.rows.find(row => String(row.account_id).toLowerCase() === lower);
