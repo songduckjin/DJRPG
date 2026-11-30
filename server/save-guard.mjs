@@ -19,10 +19,15 @@ import { extraOptionsWithin } from './extra-options.mjs';
 import { BOSS_GOLD_PER_FLOOR, KILL_GOLD_BASE, MAX_FLOOR, MAX_LEVEL, expToNext, killsToBoss } from '../src/game/progress.ts';
 import { spLedger } from '../src/game/skillPoints.ts';
 import { STAT_BOOK_IDS } from './stat-books.mjs';
+import { DUNGEON_MAX_FLOOR } from './dungeon-schema.mjs';
 
 export const MAX_OFFLINE_SECONDS = 43_200;
 /** 무한 방어전 스테이지 상한 — `src/game/store.ts`의 `DEFENSE_MAX_STAGE`와 같은 값(테스트가 대조한다). */
 export const DEFENSE_MAX_STAGE = 999;
+/** 무한 방어전 **보상 기준 층**의 상한 — `src/game/dungeon/defenseBattle.ts`의 `DEFENSE_REWARD_FLOOR_CAP`과
+ *  같은 값(테스트가 대조한다). 보상 기준 층은 도달 스테이지 이하이고 여기서 포화하므로, 방어전이 만드는
+ *  아이템의 층은 이 값을 넘지 않는다. */
+export const DEFENSE_REWARD_FLOOR_CAP = 20;
 /** 초당 처치 상한. 실제 사냥은 스폰 간격(≥0.55초)과 18마리 상한 때문에 초당 2마리 안팎이고,
  *  스킬 한 방에 몰려 있던 적이 한꺼번에 죽는 순간을 감안해 크게 잡았다. */
 export const KILLS_PER_SECOND = 6;
@@ -126,6 +131,35 @@ export function rewardBudget(previous, elapsedSeconds, depthOption) {
     stones: Math.ceil(kills * .2) + 5,
     items: Math.ceil(ITEMS_FLOOR + ITEMS_PER_SECOND * elapsed)
   };
+}
+
+/**
+ * 이번 저장에서 **새로 보이는 아이템**의 능력치 상한을 정하는 도달 층(보안 감사 2026-11-30, VULN-02).
+ *
+ * 예전에는 `도달 층 + rewardBudget.bosses`였다. 그 보스 수는 마지막 저장 이후 흐른 시간에 비례하므로
+ * (`kills = 60 + 초당 6`), 10분만 지나도 상한이 120층 넘게 열려 **실제 게임의 최고 층(`MAX_FLOOR`)과 무관하게**
+ * 공격력 수천의 장비가 저장·장착·거래까지 통과했다(전투력 순위·경제 오염).
+ *
+ * 이제 상한은 **서버가 아는 진행**에서만 나온다 — 클라이언트가 보낸 층 값은 쓰지 않는다.
+ *  ① 필드: 직전 서버 세이브의 도달 층 + 이번 창에서 서버가 인정하는 보스 처치 증가분
+ *     (`clampSaveProgress`가 `maxFloor`에 쓰는 식과 같다 — 보스 1마리 = 1층).
+ *  ② 끝없는 던전: 직전 세이브의 던전 최고층 + 1(아직 기록되지 않은 클리어의 여유).
+ *  ③ 무한 방어전: 직전 세이브의 도달 스테이지가 만드는 보상 기준 층(도달 스테이지 이하, 20에서 포화).
+ *
+ * 시간이 흐르기만 해서는 상한이 열리지 않는다(정상 진행이 없으면 세 값 모두 그대로다). 반면 오프라인 정산처럼
+ * 한 창에서 여러 층을 올리는 정상 경로는 그 증가분이 `bossKills`에 남아 상한에 함께 반영되므로, 그 층에서 떨어진
+ * 장비가 오탐으로 거부되지 않는다(`tests/item-mint-floor.test.mjs`).
+ */
+export function mintFloorFor(previous, incoming, elapsedSeconds) {
+  const budget = rewardBudget(previous, elapsedSeconds);
+  const fieldBase = Math.max(1, Math.min(MAX_FLOOR, int(previous?.maxFloor ?? previous?.floor, 1) || 1));
+  const previousBoss = Math.max(0, int(previous?.bossKills));
+  const claimedBoss = Math.max(previousBoss, int(incoming?.bossKills, previousBoss));
+  const gained = Math.max(0, Math.min(claimedBoss, previousBoss + budget.bosses) - previousBoss);
+  const field = Math.min(MAX_FLOOR, fieldBase + gained);
+  const dungeon = Math.min(DUNGEON_MAX_FLOOR, Math.max(0, int(previous?.dungeonFloor)) + 1);
+  const defense = Math.min(DEFENSE_REWARD_FLOOR_CAP, Math.max(0, int(previous?.defenseStage)) + 1);
+  return Math.max(1, field, dungeon, defense);
 }
 
 /**
@@ -252,6 +286,8 @@ export function itemWithinBounds(item, maxFloor = 1, tolerance = STAT_TOLERANCE)
   const scale = RARITY_SCALES[item.rarity];
   const profile = MAX_SLOT_PROFILES[item.slot];
   if (!scale || !profile) return false;
+  // 깊이 상한은 **하드 상한**일 뿐이다 — 저장 경로는 `mintFloorFor`가 정한 도달 층(≤ `MAX_FLOOR`)만 넘기고,
+  // 다른 드롭 경로(던전·방어전)가 더 깊은 층을 쓰므로 상한을 좁히지 않는다. 경과 시간이 이 값을 여는 경로는 없다.
   const depth = Math.max(1, Math.min(500, int(maxFloor, 1)));
   const baseScale = (1 + Math.floor(depth / 2)) * scale;
   // 새 드롭(작업 255)은 티어 계수(최고 티어 +31.5%)를 모든 스탯에 곱한다 — 가장 큰 티어를 가정한다.

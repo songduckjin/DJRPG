@@ -14,7 +14,7 @@
  */
 import { ApiError, fail } from './errors.mjs';
 import { validateSave } from './save.mjs';
-import { itemWithinBounds, rewardBudget, secondaryStatCeiling, POUCH_MAX_GOLD } from '../save-guard.mjs';
+import { itemWithinBounds, mintFloorFor, rewardBudget, secondaryStatCeiling, POUCH_MAX_GOLD } from '../save-guard.mjs';
 import { extraOptionsWithin, normalizeExtraOptions } from '../extra-options.mjs';
 import { statBookValid } from '../stat-books.mjs';
 import { bagSlotCount } from '../core/rewardGrant.mjs';
@@ -135,9 +135,11 @@ export async function reconcileItems(tx, id, before, after, options = {}) {
   // 가방 40칸은 장비 1개=1칸, 보물 주머니 수량 무관 1칸, 영구 스탯북 종류당 1칸으로 센다(주머니 스택형).
   // 이미 40칸을 넘긴 세이브(예전 규칙에서 받아 둔 아이템)는 저장을 거부하면 게임이
   // 통째로 잠기므로 **지금 개수 이하를 유지하는 저장은 허용**하고, 늘리는 저장만 막는다.
-  // 새로 만들어지는 아이템(소유 기록 없는 id)의 상한 — 마지막 저장 이후 서버가 아는 시간과 층으로 정한다.
+  // 새로 만들어지는 아이템(소유 기록 없는 id)의 상한 — **서버가 아는 도달 진행**으로만 정한다(보안 감사
+  // 2026-11-30, VULN-02). 예전에는 `도달 층 + 이 창의 보스 수`였고, 보스 수가 경과 시간에 비례해 10분만
+  // 지나도 상한이 120층 넘게 열려 공격력 수천의 장비가 통과했다. 지금은 시간이 아니라 진행이 상한을 연다.
   const guard = rewardBudget(before, options.elapsedSeconds);
-  const mintFloor = Math.max(1, Number(before?.maxFloor ?? before?.floor ?? 1) || 1) + guard.bosses;
+  const mintFloor = mintFloorFor(before, after, options.elapsedSeconds);
   let minted = 0;
   // 상한은 **이미 서버가 들고 있는 수**(`max(40, 현재 칸)`)까지 — 서버가 보상으로 넣어 준 초과분을 저장에서
   // 막지 않고, 클라이언트가 그 위로 더 넣는 것만 거절한다(작업 246·248, 가방은 모든 아이템을 센다).

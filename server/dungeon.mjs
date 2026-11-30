@@ -87,13 +87,20 @@ export async function dungeonOperation(db,id,input={},sid,now=Date.now(),schemaK
       return {started:true,floor,startedAt,now,seed};
     }
     const savedFloor = floorOf(owner.save);
+    const row = (await tx.execute({sql:'SELECT cleared_floor,cleared_at FROM djrpg_dungeon_records WHERE account_id=?',args:[id]})).rows[0];
+    const current = Math.max(0, Number(row?.cleared_floor ?? 0));
     // 클리어한 층은 클라이언트가 함께 보낸다(2026-11-29). 예전에는 세이브의 `dungeonFloor`만 근거로 삼아,
     // 저장 단계에서 `기록+1`로 잘린 뒤에는 검증된 전투가 있어도 한 층도 올릴 수 없었다(연쇄 실패).
     // 층을 보내지 않는 예전 클라이언트는 지금까지처럼 세이브의 층을 쓴다.
     const askedFloor = Number(input.floor);
-    const claim = Number.isInteger(askedFloor) ? Math.min(DUNGEON_MAX_FLOOR, Math.max(1, askedFloor)) : savedFloor;
-    const row = (await tx.execute({sql:'SELECT cleared_floor,cleared_at FROM djrpg_dungeon_records WHERE account_id=?',args:[id]})).rows[0];
-    const current = Math.max(0, Number(row?.cleared_floor ?? 0));
+    const wanted = Number.isInteger(askedFloor) ? Math.min(DUNGEON_MAX_FLOOR, Math.max(1, askedFloor)) : savedFloor;
+    // **기록 가능한 층은 서버가 아는 진행에서만 나온다**(보안 감사 2026-11-30, VULN-01). 예전에는 `input.floor`를
+    // 그대로 claim으로 써서, 기록이 빈 계정(`current===0`)이면 세이브를 1층으로만 적어 두고 10층을 주장해도 검증
+    // 없이 그대로 기록됐다(가입 → 세이브 1회 → submit 1회로 순위 1위). 이제 claim은 **세이브가 주장하는 층을 넘지
+    // 않고**, 그 세이브의 층은 저장 단계가 `기록+1`까지만 올려 준다(`clampSaveProgress`의 `dungeonCap`). 한 층
+    // 이상 뛰는 주장은 아래에서 `DUNGEON_OUT_OF_ORDER`으로 거부하고, 아래의 따라잡기(`catchUp`)만 예외다.
+    const catchUp = current === 0 && savedFloor > 1 && wanted >= savedFloor;
+    const claim = catchUp ? savedFloor : Math.min(wanted, savedFloor);
     let recorded = current;
     // 서버 리플레이가 요약까지 확인했는지 — 응답과 로그에 남긴다(작업 211).
     let verified = false;
@@ -106,19 +113,18 @@ export async function dungeonOperation(db,id,input={},sid,now=Date.now(),schemaK
       // 이미 검증된 층 — 다시 보내도 기록은 그대로이고 경과 시간을 요구하지 않는다(멱등).
       if(nameOf(owner.save,id)!==row.name)await tx.execute({sql:'UPDATE djrpg_dungeon_records SET name=?,updated_at=? WHERE account_id=?',args:[nameOf(owner.save,id),now,id]});
       recorded = current;
-    }else if(claim>current+1){
-      // 배포 전에 이미 더 깊이 간 계정: 서버 기록이 세이브를 따라오지 못한 경우다(순위·검증이 없던 시절의 세이브).
-      // **기록이 비어 있을 때 딱 한 번** 저장된 층을 그대로 인정해 따라잡게 한다 — 그러지 않으면 그 계정은
-      // 한 층씩 올리는 규칙에 걸려 영원히 순위에 오르지 못한다. 새 계정은 저장 단계에서 기록+1로 잘리므로
-      // 이 예외로 여러 층을 뛸 수 없다.
-      if(current===0){
-        await tx.execute({sql:'INSERT INTO djrpg_dungeon_records VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET name=excluded.name,cleared_floor=excluded.cleared_floor,cleared_at=excluded.cleared_at,updated_at=excluded.updated_at',args:[id,nameOf(owner.save,id),claim,now,now]});
-        await tx.execute({sql:'DELETE FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]});
-        recorded = claim;
-      }else{
-        fail(409,'DUNGEON_OUT_OF_ORDER','던전은 한 층씩만 기록할 수 있습니다. 최신 진행을 다시 불러오세요.');
-      }
+    }else if(catchUp){
+      // 배포 전에 이미 더 깊이 간 계정: 서버 기록이 세이브를 따라오지 못한 경우다(순위·검증이 없던 시절의 세이브,
+      // 시즌 초기화로 기록만 지워진 계정). **기록이 비어 있고 세이브가 그 깊이를 주장할 때 딱 한 번** 인정해
+      // 따라잡게 한다 — 그러지 않으면 그 계정은 한 층씩 올리는 규칙에 걸려 영원히 순위에 오르지 못한다.
+      // 새 계정은 세이브의 `dungeonFloor`가 `기록+1`까지만 저장되므로 `savedFloor > 1`인 세이브를 만들 수 없어
+      // 이 자리에 오지 못한다(그래서 세이브 1 + submit 1로 순위를 올리는 우회가 막힌다).
+      await tx.execute({sql:'INSERT INTO djrpg_dungeon_records VALUES (?,?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET name=excluded.name,cleared_floor=excluded.cleared_floor,cleared_at=excluded.cleared_at,updated_at=excluded.updated_at',args:[id,nameOf(owner.save,id),claim,now,now]});
+      await tx.execute({sql:'DELETE FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]});
+      recorded = claim;
     }else{
+      // 클라이언트가 세이브보다 깊은 층을 주장했다(예전에는 이 값이 그대로 기록됐다) — 한 층씩만 기록한다.
+      if(claim>current+1)fail(409,'DUNGEON_OUT_OF_ORDER','던전은 한 층씩만 기록할 수 있습니다. 최신 진행을 다시 불러오세요.');
       const attempt = (await tx.execute({sql:'SELECT floor,started_at,seed FROM djrpg_dungeon_attempts WHERE account_id=?',args:[id]})).rows[0];
       if(!attempt||Number(attempt.floor)!==claim)fail(409,'DUNGEON_NOT_STARTED','던전 도전 시작이 서버에 기록되지 않았습니다. 층에 다시 들어가 주세요.');
       // 시드·경과 시간·클라이언트가 보낸 전투 요약을 같은 잣대로 본다(작업 211). 시간만 흘려보낸 요청은
