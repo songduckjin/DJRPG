@@ -32,13 +32,12 @@ export function powerRecordLevel(save) {
 }
 
 /**
- * 세이브 한 건의 순위 행 문장 — 기록하지 않는 캐릭터(게스트·아직 만들지 않은 슬롯·깨진 세이브)면 `undefined`.
+ * 순위 행의 **값**(열 순서 그대로) — 기록하지 않는 캐릭터(게스트·미생성 슬롯·깨진 세이브·전투력 0)면 `undefined`.
  *
- * `row`는 `server/db/accounts.mjs` `account()`가 돌려주는 계정·캐릭터 행이다(`password_hash`·`slot`·`save`).
- * 저장을 막지 않는 것이 원칙이라, 전투력을 계산할 수 없는 세이브는 조용히 건너뛴다(그 세이브는 어차피
- * 다른 검증에서 걸리거나 화면이 고치게 된다).
+ * UPSERT(`powerRecordOperation`)와 백필(`powerRecordInsertOperation`)이 이 한 곳을 함께 쓰므로, 이름·직업·
+ * 레벨 규칙과 전투력 계산이 두 문장에서 갈릴 자리가 없다.
  */
-export async function powerRecordOperation(row, save, at = Date.now()) {
+async function powerRecordValues(row, save, at) {
   if (!row || row.password_hash === 'guest') return undefined;
   if (save?.uncreated === true || row.save?.uncreated === true) return undefined;
   const slot = Number(row.slot);
@@ -47,6 +46,19 @@ export async function powerRecordOperation(row, save, at = Date.now()) {
   try { power = await rankingPower(save); } catch { return undefined; }
   if (!Number.isFinite(power) || power <= 0) return undefined;
   const now = Number.isFinite(at) ? Math.floor(at) : Date.now();
+  return [row.id, slot, powerRecordName(save, row.id), powerRecordJob(save), powerRecordLevel(save), power, now, now];
+}
+
+/**
+ * 세이브 한 건의 순위 행 문장 — 기록하지 않는 캐릭터(게스트·아직 만들지 않은 슬롯·깨진 세이브)면 `undefined`.
+ *
+ * `row`는 `server/db/accounts.mjs` `account()`가 돌려주는 계정·캐릭터 행이다(`password_hash`·`slot`·`save`).
+ * 저장을 막지 않는 것이 원칙이라, 전투력을 계산할 수 없는 세이브는 조용히 건너뛴다(그 세이브는 어차피
+ * 다른 검증에서 걸리거나 화면이 고치게 된다).
+ */
+export async function powerRecordOperation(row, save, at = Date.now()) {
+  const args = await powerRecordValues(row, save, at);
+  if (!args) return undefined;
   return {
     sql: `INSERT INTO djrpg_power_records(account_id,slot,name,job,level,power,reached_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?)
@@ -59,6 +71,24 @@ export async function powerRecordOperation(row, save, at = Date.now()) {
          OR excluded.name  <> djrpg_power_records.name
          OR excluded.job   <> djrpg_power_records.job
          OR excluded.level <> djrpg_power_records.level`,
-    args: [row.id, slot, powerRecordName(save, row.id), powerRecordJob(save), powerRecordLevel(save), power, now, now]
+    args
+  };
+}
+
+/**
+ * 기존 캐릭터 백필용 **삽입 전용** 문장 (2026-12-01).
+ *
+ * 표를 처음 만든 뒤 한 번 도는 백필은 **이미 있는 행을 절대 덮어쓰지 않는다** — 지금 저장 흐름이 적어 둔
+ * `reached_at`(동점 정렬의 근거)과 최신 전투력이 오래된 세이브 사본으로 되돌아가면 안 되기 때문이다.
+ * 그래서 UPSERT 대신 `ON CONFLICT DO NOTHING`을 쓴다(동시에 두 워커가 백필해도 결과가 같다).
+ */
+export async function powerRecordInsertOperation(row, save, at = Date.now()) {
+  const args = await powerRecordValues(row, save, at);
+  if (!args) return undefined;
+  return {
+    sql: `INSERT INTO djrpg_power_records(account_id,slot,name,job,level,power,reached_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT(account_id,slot) DO NOTHING`,
+    args
   };
 }
