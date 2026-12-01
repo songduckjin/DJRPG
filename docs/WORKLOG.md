@@ -11,7 +11,9 @@
 - **배포**: 점검 ON [PR #418](https://github.com/songduckjin/DJRPG/pull/418)(`520eafc`, `eta 2026-12-01T20:05:00+09:00`) → [#417](https://github.com/songduckjin/DJRPG/pull/417) 스쿼시 **`3982450`** → 점검 OFF [PR #419](https://github.com/songduckjin/DJRPG/pull/419) **`a5944e5`**. 실서버 `version.json` = **`398245069219`**(`builtAt` 2026-12-01T10:55:00Z = 19:55 KST), `maintenance.json` 점검 ON 반영 확인.
 - **백필 결과(실서버, 게스트 토큰 `POST /api/power`)**: 배포 직후 첫 요청에서 **참가자 36명**. 상위 10명 지존전사94(5468)·주노법(4374)·**조운(3501)**·준호(3480)·제갈량(3130)·덕진(3077)·주노2(2885)·sim(2871)·주노3(2601)·뚱호(2518). 수정 전에는 `조운` 한 명뿐이었다.
 - **로컬 검증**: `npx tsc --noEmit` 통과 · `npm run build` 통과 · 전투력/경계 테스트 38/38 · 전체 `tests/*.test.mjs` 실패 11건은 `origin/main`(`c0a09a0`) 기준선과 동명(`bag-mail-cap`·`blood-rage-aura`·`characters`·`common-codes`·`hawk-eye-wind`·`migrate-turso-db`) → 신규 실패 0.
-- **점검 OFF 빌드 지연**: `a5944e5`의 Cloudflare Pages **프로덕션** 빌드가 19:57 KST 이후 `queued`로 시작되지 않아 점검이 예정(20:05)보다 길어졌다(같은 커밋의 프리뷰 빌드는 성공). 이 문서 커밋이 새 프로덕션 빌드를 트리거한다.
+- **점검 OFF 빌드 지연과 해결**: `a5944e5`의 Cloudflare Pages **프로덕션** 빌드가 19:57 KST 이후 20분 넘게 `queued`로 시작되지 않아 점검이 예정(20:05)보다 길어졌다(같은 커밋의 프리뷰 빌드는 성공, 로그인·재시도 권한이 이 환경에 없어 대시보드 재배포는 못 했다). 이 문서 커밋([PR #420](https://github.com/songduckjin/DJRPG/pull/420) `56a9534`)을 새로 머지하자 프로덕션 빌드가 곧바로 시작돼 20:25 KST에 열렸다 — 실서버 `version.json` **`56a95340d232`**(`builtAt` 11:25:06Z), `maintenance.json` `active:false`. 점검 화면은 약 19:54~20:25 KST.
+- **실서버 스모크(점검 OFF 뒤, `https://djrpg.pages.dev`, 게스트·1920×993 셸 540px)**: 레일 `전투력 랭킹`(왕관) → 모달 **참가자 36명 · 20:29 집계**, 상위 10명 지존전사94(전사 Lv.30, 5,468)·주노법(마법사 Lv.30, 4,374)·**조운(궁수 Lv.30, 3,501)**·준호·제갈량·덕진·주노2·sim·주노3·뚱호(전사 Lv.25, 2,518), 게스트 안내문·집계 주기 글 정상. 스크린샷 `downloads/djrpg_power_backfill_live.png`.
+- **남긴 것**: ① 배포 직후 우리 테스트 브라우저에서 **번들이 빈 화면**이 됐다 — 새 HTML이 먼저 올라간 사이에 자산 URL(`assets/index-DhBb6Jg_.js`)로 SPA 폴백 HTML이 반환되어 캐시된 것으로, 강력 새로고침 뒤 정상 로드됐다. 같은 순간에 접속한 플레이어도 빈 화면을 볼 수 있는 배포 순서 문제라 다음 배포 때 자산→HTML 순서를 확인한다. ② 점검용 입시 분기 `chore/maint-417-on`·`chore/maint-417-off`는 삭제됐다(브랜치 삭제 옵션 사용).
 
 ## 2026-11-30 · 운영 배포 — 보안 감사 높음 2건(#412) · 무한 방어전 v4 12초 겹침 스폰(#413) 통합
 
