@@ -3,6 +3,16 @@
 > 최근 작업·PR·배포 기록만 둔다(최근 20건). 더 이전 기록은 `docs/archive/2026-11/WORKLOG-history.md`.
 > 새 기록은 맨 위에 `## YYYY-MM-DD · <담당> 작업 <번호> — <제목>` 형식으로 추가하고, 오래된 항목은 아카이브로 옮긴다.
 
+## 2026-12-01 · 운영 배포 — 전투력 랭킹 기존 정식 계정 캐릭터 1회 백필(#417)
+
+- **제보**: 덕진 님 "전투력 랭킹에 나만 뜨고 다른 캐릭터들은 안 나온다 — 나와줘야지 전부".
+- **원인**: 표 `djrpg_power_records`는 2026-11-30 통합 배포(`#408`, `35eef47` 계열)에서 생겼고 행은 **세이브 저장 트랜잭션**(`server/db/save.mjs` → `server/power-record.mjs`)에서만 쓰였다. 표를 만든 뒤로 한 번도 저장하지 않은 기존 캐릭터는 순위에 행이 없었다(게스트로 열면 `참가자 0명`, 새로 만든 캐릭터만 보임).
+- **수정** [#417](https://github.com/songduckjin/DJRPG/pull/417) 스쿼시 **`3982450`** — `server/power-schema.mjs` `initialize()`에서 `djrpg_meta` 마커 `power_records_backfill_v1`이 없을 때만 1회 백필. 대상은 `password_hash <> 'guest'` 계정의 `djrpg_characters` 전 슬롯 + 아직 캐릭터 표에 없는 계정 행(`slot=1`). 값은 기존 쓰기 경로와 같은 `powerRecordValues`(`rankingPower`)이고, **삽입 전용** 문장(`ON CONFLICT(account_id,slot) DO NOTHING` — `powerRecordInsertOperation`)이라 이미 있는 행의 전투력·`reached_at`은 덮어쓰지 않는다. 도달 시각은 `updated_at`(`Date.parse` 불가 시 지금). 표가 없는 부분 스키마에서는 마커 없이 넘어가고, 실패는 `power_backfill_failed` 로그만 남기고 마커를 적지 않아 다음 기회에 다시 돈다. 신규 `tests/power-rank-backfill.test.mjs` 2건.
+- **배포**: 점검 ON [PR #418](https://github.com/songduckjin/DJRPG/pull/418)(`520eafc`, `eta 2026-12-01T20:05:00+09:00`) → [#417](https://github.com/songduckjin/DJRPG/pull/417) 스쿼시 **`3982450`** → 점검 OFF [PR #419](https://github.com/songduckjin/DJRPG/pull/419) **`a5944e5`**. 실서버 `version.json` = **`398245069219`**(`builtAt` 2026-12-01T10:55:00Z = 19:55 KST), `maintenance.json` 점검 ON 반영 확인.
+- **백필 결과(실서버, 게스트 토큰 `POST /api/power`)**: 배포 직후 첫 요청에서 **참가자 36명**. 상위 10명 지존전사94(5468)·주노법(4374)·**조운(3501)**·준호(3480)·제갈량(3130)·덕진(3077)·주노2(2885)·sim(2871)·주노3(2601)·뚱호(2518). 수정 전에는 `조운` 한 명뿐이었다.
+- **로컬 검증**: `npx tsc --noEmit` 통과 · `npm run build` 통과 · 전투력/경계 테스트 38/38 · 전체 `tests/*.test.mjs` 실패 11건은 `origin/main`(`c0a09a0`) 기준선과 동명(`bag-mail-cap`·`blood-rage-aura`·`characters`·`common-codes`·`hawk-eye-wind`·`migrate-turso-db`) → 신규 실패 0.
+- **점검 OFF 빌드 지연**: `a5944e5`의 Cloudflare Pages **프로덕션** 빌드가 19:57 KST 이후 `queued`로 시작되지 않아 점검이 예정(20:05)보다 길어졌다(같은 커밋의 프리뷰 빌드는 성공). 이 문서 커밋이 새 프로덕션 빌드를 트리거한다.
+
 ## 2026-11-30 · 운영 배포 — 보안 감사 높음 2건(#412) · 무한 방어전 v4 12초 겹침 스폰(#413) 통합
 
 - **배포**: 점검 ON [PR #414](https://github.com/songduckjin/DJRPG/pull/414)(`2ea59ae`, `eta 2026-11-30T23:40:00+09:00`) → [#412](https://github.com/songduckjin/DJRPG/pull/412) 스쿼시 **`05772de`** → [#413](https://github.com/songduckjin/DJRPG/pull/413) 스쿼시 **`140426d`**(Draft → ready) → 점검 OFF [PR #415](https://github.com/songduckjin/DJRPG/pull/415) **`721e917`**. 실서버 `version.json` = 점검 ON 뒤 **`140426db2ff3`**(`builtAt` 2026-11-30T14:11:10Z = 23:11 KST) → 점검 OFF 뒤 **`721e9175b2e0`**(`builtAt` 14:31:27Z = 23:31 KST), `maintenance.json` `active:false`. 점검 화면 **23:10~23:32 KST(약 22분)**. 열어 둔 `fks3997` Draft [#401](https://github.com/songduckjin/DJRPG/pull/401)은 건드리지 않았다.
