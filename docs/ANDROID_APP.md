@@ -43,3 +43,4 @@ APK는 `android/app/build/outputs/apk/debug/app-debug.apk`에 생긴다. `DJRPG_
 - 서버와 저장소는 기존 Cloudflare Pages Functions 및 Turso를 사용한다. DB URL·토큰·서명 키를 앱에 넣지 않는다.
 - Android 서명 키와 Google Play 등록은 디버그 환경에 필요하지 않다. 출시 전에는 앱 ID와 서명 키 보관 방식을 확정한다.
 - 게임 코드·API 수정 또는 운영 배포는 `AGENTS.md`의 점검 순서를 따른다. 이 Android 작업은 운영 배포를 하지 않는다.
+- 발열·버벅임은 [Android 성능 측정 계획](ANDROID_PERFORMANCE.md)에 따라 실기기에서 확인한다.
