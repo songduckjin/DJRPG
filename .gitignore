@@ -1,6 +1,7 @@
 node_modules/
 .pnpm-store/
 dist/
+commandlinetools-win-*_latest.zip
 .env*
 .backups/
 .dev.vars

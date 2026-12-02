@@ -3,6 +3,12 @@
 > 최근 작업·PR·배포 기록만 둔다(최근 20건). 더 이전 기록은 `docs/archive/2026-11/WORKLOG-history.md`.
 > 새 기록은 맨 위에 `## YYYY-MM-DD · <담당> 작업 <번호> — <제목>` 형식으로 추가하고, 오래된 항목은 아카이브로 옮긴다.
 
+## 2026-12-02 · Codex — Android 앱 개발 환경·에뮬레이터 준비
+
+- 최신 `origin/main` 191dca8에서 `codex/android-app-setup` 작업 공간을 만들었다. Capacitor 9 Android 프로젝트와 개발용 `android:dev` 명령을 추가했다. 개발 명령은 운영 웹을 열며, 내장 자산 빌드는 API 주소·CORS·버전 호환 작업 전까지 배포하지 않는다.
+- PC에 Android Studio 2026.2.2.11, Android SDK 37.0·Build Tools 37.0.0·Platform Tools·Emulator·Google APIs x86_64 이미지와 `DJRPG_Pixel_7` AVD를 설치했다. 사용자 `JAVA_HOME`·`ANDROID_HOME`을 등록했다. WHPX 가속과 Android 17 부팅을 확인했다.
+- 검증: `pnpm run build`, `gradlew assembleDebug`, `pnpm exec cap doctor`, `git diff --check` 통과. `pnpm run android:dev`로 에뮬레이터 설치·실행 후 로그인 화면을 캡처했다(`docs/android-emulator-login.png`). 로그인 제출·게스트·저장 및 내장 자산 API 연결은 미검증이다. 운영 배포는 하지 않았다.
+
 ## 2026-12-01 · 운영 배포 — 전투력 랭킹 기존 정식 계정 캐릭터 1회 백필(#417)
 
 - **제보**: 덕진 님 "전투력 랭킹에 나만 뜨고 다른 캐릭터들은 안 나온다 — 나와줘야지 전부".
