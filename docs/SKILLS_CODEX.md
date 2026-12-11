@@ -97,6 +97,12 @@
 
 ## 테스트
 
+### 스킬 추가 장식 (2026-12-12)
+
+`render/skillFlourish.ts`는 기존 전투 이벤트의 좌표·진행도를 읽어 참격 파편, 화살/화염구 꼬리, 번개 착탄 섬광, 메테오 내부 균열, 화살비 낙점과 서리 반짝임을 그린다. 피해·범위·지속시간·세이브는 변경하지 않는다. 남녀가 같은 렌더 경로를 사용한다. 추가 Sprite·타이머·파티클 배열을 생성하지 않으며 `vfx.ts`에서 프레임당 24개 효과까지만 장식한다. 효과 낮음 또는 `prefers-reduced-motion`이면 추가 장식을 생략한다. 메테오는 공용 `METEOR_IMPACT_PROGRESS` 이후에만 장식한다.
+
+추가 검증: `node --test tests/skill-flourish.test.mjs` (발사/착탄 시점, 결정성·불변성, 유한 좌표·알파, 만료·평타 제외).
+
 전사·궁수·마법사 이펙트를 다듬을 때 `npm run dev` 뒤 `/skill-vfx-studio.html`에서 390×844 미리보기를 연다. 직업별 액티브 8개, Lv.1/5/10, 대상 1/3/8명, 남녀 캐릭터, 전체/낮음 효과 품질을 바꾸면 같은 구도로 자동 반복 재생한다. 원거리 대상은 탄환 비행이 보이도록 떨어뜨리고, 마법사 자기 중심 광역기는 가까이 배치한다. 모바일에서는 선택 도구를 화면 위에 둔다. 수치는 실제 엔진과 렌더러에서 나온다. 이 HTML은 Vite 개발 서버 전용이며 운영 `index.html` 흐름·계정·DB·세이브를 건드리지 않는다.
 
 `node --test tests/skill-areas.test.mjs tests/skill-double-slash.test.mjs tests/skill-whirl-slash.test.mjs tests/skill-feedback.test.mjs tests/range.test.mjs tests/enemy-range-90.test.mjs tests/combat-field-split.test.mjs tests/dungeon-battle.test.mjs`
