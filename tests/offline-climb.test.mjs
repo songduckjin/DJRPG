@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // 기념 종일 버프(2026-11-22 공·방·체 +30%)를 끈 시각으로 시계를 고정한다 — 밸런스 스냅샷이 흔들리지 않게.
 import './patch-buff-off.mjs';
+const offline = await import('../src/game/offline.ts');
 
 const { freshSave, floorKillTarget, MAX_FLOOR } = await import('../src/game/store.ts');
 const { applyOfflineRewards, offlineBossBattle, offlineHeroDps, offlineKillsPerMinute } = await import('../src/game/offline.ts');
 const { clampSaveProgress, rewardBudget, MAX_FLOOR: GUARD_MAX_FLOOR } = await import('../server/save-guard.mjs');
 const { totalStats } = await import('../src/game/store.ts');
-const { attackInterval, fieldSpawnRate } = await import('../src/game/battle/formulas.ts');
+const { attackInterval, enemyMaxHp, fieldSpawnRate } = await import('../src/game/battle/formulas.ts');
 
 /** 장비 몇 점으로 스펙을 만든다 — `totalStats`는 착용 장비의 스탯을 그대로 더한다. */
 const geared = (save, { attack = 0, defense = 0, health = 0 } = {}) => ({
@@ -114,7 +115,12 @@ test('보스전 추정은 접속 전투와 같은 값(평타 1.6배·직업 간�
   const ready = offlineBossBattle(geared(freshSave(), { attack: 100, defense: 20, health: 400 }), 1);
   assert.equal(ready.win, true, '장비를 갖추면 잡는다');
   assert(ready.seconds > 0);
-  assert.equal(Math.round(offlineKillsPerMinute(save) * 100) / 100, Math.round(60 * fieldSpawnRate(1) * .7 * 100) / 100, '1층 젠 상한(60 × 0.98 × 0.7)에 닿는다');
+  // 2026-12-13 다수 젠으로 1층 젠(2.88마리/초)이 맨몸 Lv.1의 처치 능력보다 빨라졌다 —
+  // 방치 처치 수는 이제 **처치 능력**에 닿는다(예전에는 젠 상한 0.98마리/초에 걸렸다).
+  const capacity = offlineHeroDps(save) / enemyMaxHp(1, false);
+  const expected = 60 * Math.min(capacity, fieldSpawnRate(1)) * 0.7 * offline.offlineSurvivalUptime(save, 1);
+  assert.equal(Math.round(offlineKillsPerMinute(save) * 100) / 100, Math.round(expected * 100) / 100, '처치 능력과 젠 중 작은 쪽');
+  assert(capacity < fieldSpawnRate(1), '맨몸 Lv.1은 젠을 따라가지 못한다');
 });
 
 test('서버 검증은 방치 등반 세이브를 깎지 않는다(층·보스·금화·경험치)', () => {

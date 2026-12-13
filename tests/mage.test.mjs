@@ -64,16 +64,16 @@ test('전사·궁수 세이브는 마법사가 추가되어도 장비·진행이
   assert.equal(parseSave(JSON.parse(JSON.stringify(archer))).equipment.weapon.name, '영원의 패왕의 신궁');
 });
 
-test('마법사는 액티브 8종·패시브 3종을 따로 가지며 다른 직업 목록을 섞지 않는다', () => {
-  assert.equal(mageSkillOrder.length, 8);
+test('마법사는 액티브 6종·패시브 3종을 따로 가지며 다른 직업 목록을 섞지 않는다', () => {
+  assert.equal(mageSkillOrder.length, 6);
   assert.equal(magePassiveOrder.length, 3);
-  assert.deepEqual([...mageSkillOrder], ['fireBolt', 'iceBolt', 'chainLightning', 'manaBurst', 'frostNova', 'arcaneShield', 'meteorStrike', 'arcaneOverlord']);
+  assert.deepEqual([...mageSkillOrder], ['fireBolt', 'chainLightning', 'frostNova', 'arcaneShield', 'meteorStrike', 'arcaneOverlord']);
   assert.deepEqual([...magePassiveOrder], ['staffMastery', 'manaCircuit', 'arcaneSense']);
   for (const id of mageSkillOrder) { assert(skills[id].name.length > 0); assert(skills[id].range >= 120); }
   for (const id of magePassiveOrder) assert(passives[id].description.length > 0);
   // 전사·궁수 목록은 그대로다.
-  assert.deepEqual([...skillOrder], ['slash2', 'slam', 'warcry', 'power', 'destroy', 'hell', 'crushing', 'spin']);
-  assert.deepEqual([...archerSkillOrder], ['doubleShot', 'multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'snipe', 'stormVolley', 'arrowRain']);
+  assert.deepEqual([...skillOrder], ['slash2', 'slam', 'warcry', 'destroy', 'hell', 'crushing', 'spin']);
+  assert.deepEqual([...archerSkillOrder], ['multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'stormVolley', 'arrowRain']);
   assert.deepEqual([...passiveOrder], ['mastery', 'body', 'instinct']);
   // 마법사 세이브의 퀵슬롯은 마법사 스킬만 받는다.
   assert.deepEqual(normalizeQuickSlots(['fireBolt', 'slash2', 'meteorStrike'], ['fireBolt', 'slash2', 'meteorStrike'], 'mage'), ['fireBolt', null, 'meteorStrike']);
@@ -165,7 +165,7 @@ test('마법사는 사거리 밖에서만 다가가고, 사거리 안에서는 �
   assert(mageAttackRange > mageStopRange);
 });
 
-test('마법사 스킬 8종은 각자의 이펙트를 만들고 피해나 버프를 준다', () => {
+test('마법사 스킬 6종은 각자의 이펙트를 만들고 피해나 버프를 준다', () => {
   for (const id of mageSkillOrder) {
     const save = mageSave();
     save.learned = [id]; save.quickSlots = [id, null, null];
@@ -193,13 +193,13 @@ test('마법사 스킬 8종은 각자의 이펙트를 만들고 피해나 버프
   const projectile = new World(mageSave());
   projectile.spawnTimer = 999; projectile.cooldown.attack = 999;
   enemyAt(projectile, 150);
-  for (const [id, kind] of [['fireBolt', 'shot'], ['iceBolt', 'iceOrb'], ['chainLightning', 'chainArc']]) {
+  for (const [id, kind] of [['fireBolt', 'shot'], ['chainLightning', 'chainArc']]) {
     projectile.save.learned = [id]; projectile.save.quickSlots = [id, null, null];
     projectile.effects = []; projectile.cooldown[id] = 0;
     projectile.action(id);
     assert(projectile.effects.some(effect => effect.kind === kind), `${id}: ${kind} 이펙트가 없다`);
   }
-  for (const id of ['manaBurst', 'meteorStrike']) {
+  for (const id of ['meteorStrike']) {
     projectile.effects = []; projectile.cooldown[id] = 0;
     projectile.save.learned = [id]; projectile.save.quickSlots = [id, null, null];
     projectile.action(id);

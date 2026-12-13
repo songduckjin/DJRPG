@@ -12,7 +12,7 @@ function uiFixture(){
   // 밸런스 v2: 새 캐릭터는 첫 액티브 스킬을 '습득한 상태'로 시작한다 — 이 파일은 슬롯 규칙만 보므로 비운다.
   const save=freshSave();save.learned=[];save.skillLevels={};
   const root=node(),messages=[],actions=[];
-  const ui={world:{save,player:{hp:100},cooldown:{attack:0,slash2:0,spin:0,slam:0,power:0},paused:false,action:kind=>actions.push(kind),onChange(){}},market:{busy:false,sync:{locked:false}},root,slotButtons:[node(),node(),node()],attackButton:node(),get:key=>root.querySelector(key),tick(){tick.call(this);},open(kind){this.opened=kind;},message:text=>messages.push(text),messages,actions};return ui;
+  const ui={world:{save,player:{hp:100},cooldown:{attack:0,slash2:0,spin:0,slam:0,destroy:0},paused:false,action:kind=>actions.push(kind),onChange(){}},market:{busy:false,sync:{locked:false}},root,slotButtons:[node(),node(),node()],attackButton:node(),get:key=>root.querySelector(key),tick(){tick.call(this);},open(kind){this.opened=kind;},message:text=>messages.push(text),messages,actions};return ui;
 }
 test('field circles are disabled until a learned unassigned skill enables plus and red dots',()=>{
   const created=[];globalThis.document={createElement:tag=>{const element=node(tag);created.push(element);return element;}};
@@ -33,12 +33,12 @@ test('field circles are disabled until a learned unassigned skill enables plus a
   }finally{delete globalThis.document;}
 });
 test('choosing an extra skill highlights all field circles and replaces exactly the clicked one',()=>{
-  globalThis.document={createElement:()=>node()};const ui=uiFixture();ui.world.save.learned=['slash2','spin','slam','power'];ui.world.save.quickSlots=['slash2','spin','slam'];
-  chooseSkill.call(ui,'power');assert.equal(ui.pendingSkill,'power');assert.equal(ui.opened,null);assert(ui.slotButtons.every(button=>button.classList.contains('slot-selecting')));
-  pressSkillSlot.call(ui,2);assert.deepEqual(ui.world.save.quickSlots,['slash2','spin','power']);assert.equal(ui.pendingSkill,undefined);assert.equal(ui.actions.length,0);assert(ui.slotButtons.every(button=>!button.classList.contains('slot-selecting')));delete globalThis.document;
+  globalThis.document={createElement:()=>node()};const ui=uiFixture();ui.world.save.learned=['slash2','spin','slam','destroy'];ui.world.save.quickSlots=['slash2','spin','slam'];
+  chooseSkill.call(ui,'destroy');assert.equal(ui.pendingSkill,'destroy');assert.equal(ui.opened,null);assert(ui.slotButtons.every(button=>button.classList.contains('slot-selecting')));
+  pressSkillSlot.call(ui,2);assert.deepEqual(ui.world.save.quickSlots,['slash2','spin','destroy']);assert.equal(ui.pendingSkill,undefined);assert.equal(ui.actions.length,0);assert(ui.slotButtons.every(button=>!button.classList.contains('slot-selecting')));delete globalThis.document;
 });
 test('canceling field selection keeps the loadout intact and equipped clicks still cast',()=>{
-  const ui=uiFixture();ui.world.save.learned=['slash2','spin','slam','power'];ui.world.save.quickSlots=['slash2','spin','slam'];ui.pendingSkill='power';
+  const ui=uiFixture();ui.world.save.learned=['slash2','spin','slam','destroy'];ui.world.save.quickSlots=['slash2','spin','slam'];ui.pendingSkill='power';
   cancelSkillSelection.call(ui);assert.equal(ui.pendingSkill,undefined);assert.deepEqual(ui.world.save.quickSlots,['slash2','spin','slam']);pressSkillSlot.call(ui,0);assert.deepEqual(ui.actions,['slash2']);
 });
 test('스킬 트리 상세 패널의 장착 해제가 스킬 원을 비우고 저장한다',()=>{
@@ -65,28 +65,28 @@ test('HUD pulses actual casts only, not cooldowns restored by equipping or repea
 
 test('스킬 메뉴 점은 남은 SP와 빈 스킬 원을 본다(파트 B — 스킬북 폐지)',()=>{
   const ui=uiFixture(),save=ui.world.save;
-  save.learned=['spin','slam','power'];save.quickSlots=['spin','slam','power'];save.skillLevels={spin:1,slam:1,power:1};
+  save.learned=['spin','slam','destroy'];save.quickSlots=['spin','slam','destroy'];save.skillLevels={spin:1,slam:1,destroy:1};
   ui.tick();assert.equal(ui.root.querySelector('.skill-nav-dot').hidden,false,'Lv.1 기본 3pt 중 1pt가 남아 있다');
   // SP를 다 쓰고(랭크 4 = Lv.1의 4pt) 빈 원도 없으면 점이 꺼진다.
-  save.skillLevels={spin:2,slam:1,power:1};
+  save.skillLevels={spin:2,slam:1,destroy:1};
   ui.tick();assert(ui.root.querySelector('.skill-nav-dot').hidden,'SP도 빈 원도 없다');
   // 파트 B: 스탯북(능력치 책)은 더 이상 점을 켜지 않는다.
   save.bag=[{id:'b0',kind:'statbook',slot:'statbook',book:'attack',rarity:'unique',name:'공격의 서',stats:{}}];
   ui.tick();assert(ui.root.querySelector('.skill-nav-dot').hidden,'스탯북은 스킬 점 대상이 아니다');
-  save.bag=[];save.skillLevels={spin:10,slam:10,power:10};
+  save.bag=[];save.skillLevels={spin:10,slam:10,destroy:10};
   ui.tick();assert(ui.root.querySelector('.skill-nav-dot').hidden,'최대 레벨·SP 없음');
   // 남은 SP가 생기면(4단계 스킬 트리) 점이 켜진다 — 레벨이 오르면 그만큼 투자할 수 있다.
-  save.level=5;save.skillLevels={spin:1,slam:1,power:1};ui.tick();assert(!ui.root.querySelector('.skill-nav-dot').hidden,'투자할 SP가 남았다');
+  save.level=5;save.skillLevels={spin:1,slam:1,destroy:1};ui.tick();assert(!ui.root.querySelector('.skill-nav-dot').hidden,'투자할 SP가 남았다');
 });
 
-test('트리의 11개 노드가 필드와 같은 스킬 그림을 쓰고, 패시브는 패시브 시트를 쓴다',async()=>{
+test('트리의 모든 노드가 필드와 같은 스킬 그림을 쓰고, 패시브는 패시브 시트를 쓴다',async()=>{
   const {applySkillArtwork}=await import('../src/ui/skillArtwork.ts');const {skillOrder}=await import('../src/game/skills.ts');
   const restoreDocument = installDocument();
   try {
     const ui=uiFixture();ui.renderModal=()=>{};
     const dialog=element('div');renderSkills.call(ui,dialog);
     const nodes=byClass(dialog,'skill-node');
-    assert.equal(nodes.length,11,'티어 3-3-3-2');
+    assert.equal(nodes.length,10,'전사 액티브 7 + 패시브 3');
     for(const node of nodes){
       const icon=query(node,'.skill-icon');
       assert.equal(icon.textContent,'');
@@ -110,7 +110,7 @@ test('상세 패널은 고른 스킬 하나만 다루고, 티어 요약은 습�
     const dialog=element('div');renderSkills.call(ui,dialog);
     const nodes=byClass(dialog,'skill-node');
     assert.equal(withClasses(dialog,'skill-detail').dataset.skill,'spin','고른 스킬의 상세');
-    assert.deepEqual(textOf(dialog,'skill-tier-count'),['1/3','0/3','0/3','1/2'],'1티어 slam·궁극 spin');
+    assert.deepEqual(textOf(dialog,'skill-tier-count'),['1/3','0/3','0/3','1/1'],'1티어 slam·궁극(4줄) spin');
     // 같은 노드를 다시 눌러도 다시 그리지 않는다.
     let renders=0;ui.renderModal=()=>{renders++;};
     nodes.find(item=>item.dataset.skill==='spin').onclick();

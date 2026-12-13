@@ -15,8 +15,9 @@ test('offline hunts award one equipment per kill (파트 B — 스킬북 폐지)
   try {
     const save = freshSave(); save.tutorial = 1;
     const reward = applyOfflineRewards(save, 600);
-    // 10분 — 1층 젠(0.82마리/초)을 70% 효율로 따라가 1분에 약 41마리다(밸런스 v2).
-    assert(reward.kills >= 300 && reward.kills <= 460, `10분에 400마리 안팱 (${reward.kills})`);
+    // 10분 — 1층 젠은 2.88마리/초지만 맨몸 Lv.1의 처치 능력이 그보다 낮아(약 1.3마리/초) 70% 효율로
+    // 분당 50~60마리다(2026-12-13 다수 젠 — 예전 젠 0.98마리/초 때는 400마리 안팎이었다).
+    assert(reward.kills >= 450 && reward.kills <= 700, `10분에 500마리 안팎 (${reward.kills})`);
     assert(reward.kills > floorKillTarget(1), '1층 목표(150)를 넘겨 보스를 만난다');
     assert.equal(reward.bossKills, 0, '맨몸 Lv.1은 1층 보스를 잡지 못한다');
     assert(reward.deaths >= 1, '보스에게 진 기록이 남는다');

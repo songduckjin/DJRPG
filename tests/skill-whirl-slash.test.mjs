@@ -32,11 +32,11 @@ test('회전참격 — 이름·설명·위력은 360° 회전 베기, ID·레벨
   }
 });
 
-test('스킬 순서에는 hell 자리가 그대로 있고 8종이 중복 없이 남는다', () => {
-  assert.equal(skillOrder.length, 8);
-  assert.equal(new Set(skillOrder).size, 8);
+test('스킬 순서에는 hell 자리가 그대로 있고 7종이 중복 없이 남는다', () => {
+  assert.equal(skillOrder.length, 7);
+  assert.equal(new Set(skillOrder).size, 7);
   assert(skillOrder.includes('hell'));
-  assert.deepEqual(Object.keys(skills).filter(id => skillOrder.includes(id)).length, 8);
+  assert.deepEqual(Object.keys(skills).filter(id => skillOrder.includes(id)).length, 7);
 });
 
 test('회전참격은 발동 자세가 아니라 회전(spin) 모션 템플릿을 쓴다', () => {

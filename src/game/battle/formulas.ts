@@ -162,22 +162,37 @@ export function depthRewardScale(floor: number): number {
 export const ELITE_MOB_SCALE = 1.22;
 /** 필드에 동시에 설 수 있는 몹 상한(작업 222, 사용자 요청 `#5827` "몹이 30마리 이상 생성되면 층 하락").
  *  상한에 닿아 30마리가 되면 **10초 유예** 뒤 한 층 내려간다(1층에는 내려갈 곳이 없어 상한만 지킨다).
- *  밸런스 v2의 목표 생존 수 젠(3/5/7) 아래에서는 좀처럼 닿지 않는 안전망이다. */
-export const MOB_CAP = 30;
-/** 30마리가 된 뒤 층을 내리기까지 버티는 시간(초) — 한 번의 몰림으로 층이 깎이지 않게. */
+ *  2026-12-13 넓은 필드에서 30 → **48**로 올렸다 — 목표 생존 수(14~22)가 커져도 상한이 그 바로 위라
+ *  몰이 사냥 중에 층이 깎이는 일이 없고, 화면에 20여 마리가 모여도 안전망은 남는다. */
+export const MOB_CAP = 48;
+/** 48마리가 된 뒤 층을 내리기까지 버티는 시간(초) — 한 번의 몰림으로 층이 깎이지 않게. */
 export const MOB_CAP_GRACE_SECONDS = 10;
-/** 필드에 목표로 세워 두는 몹 수(밸런스 v2) — 1~5층 3, 6~15층 5, 16층+ 7. */
+/**
+ * 필드에 목표로 세워 두는 몹 수 — 2026-12-13 `넓은 맵·다수 젠`에서 **16~24**로 올렸다(종전 3/5/7).
+ *
+ * 카메라가 캐릭터를 따라가고 캐릭터·몹을 0.72배로 줄여 화면에 넓은 지형이 보이므로, 한 화면을
+ * 채우려면 이 정도가 필요하다. 1~5층 16 · 6~15층 20 · 16층+ 24.
+ *
+ * 초당 젠(`fieldSpawnRate`)은 그대로 두고 **동시 생존 수**만 올렸다 — 사방에서 걸어 들어오는 몹이
+ * 끊기지 않고, 화면 안에 늘 십수 마리가 떠 있는다.
+ */
 export function targetAliveCount(floor: number): number {
-  return floor >= 16 ? 7 : floor >= 6 ? 5 : 3;
+  return floor >= 16 ? 24 : floor >= 6 ? 20 : 16;
 }
-/** 한 번의 리필에 부르는 몹 수 — 9층부터 2마리(그 전 1마리). */
-export function spawnsPerRefill(floor: number): number { return floor >= 9 ? 2 : 1; }
-/** 리필 간격(초) — 1층 1.02초에서 층마다 0.03초씩 짧아져 20층 0.45초. 9~10층만 0.90초로 두어
- *  9층의 수입 급증(리필 1→2마리 전환)을 완만하게 만든다(밸런스 v2 권장안). 40층+ 0.30초. */
+/** 한 번의 리필에 부르는 몹 수 — 모든 층 3마리. 목표 생존 수(16~24)를 몇 초 안에 채운다. */
+export function spawnsPerRefill(_floor: number): number { return 3; }
+/**
+ * 리필 간격(초) — 1층 1.04초에서 층마다 0.02초씩 짧아져 20층 0.66 · 40층 0.66초다.
+ *
+ * 초당 젠 수(`fieldSpawnRate`)는 1층 2.9 → 20층 4.5 → 40층 4.5로 **서버 처치 상한(6/s,
+ * `server/save-guard.mjs` `KILLS_PER_SECOND`) 아래**에 머문다. 몹은 젠된 만큼만 죽으므로 처치 수도
+ * 그 상한을 넘지 않는다 — 저장 검증이 처치·금화·경험치를 잘라 내지 않는 선에서 밀도만 올린 값이다.
+ *
+ * 목표 생존 수(16~24) ÷ 초당 젠(3~4.5) ≈ 화면 안에 늘 15~20여 마리가 걷거나 서 있다.
+ */
 export function spawnRefillSeconds(floor: number): number {
   const depth = Math.max(1, Math.floor(Number.isFinite(floor) ? floor : 1));
-  if (depth === 9 || depth === 10) return .90;
-  return Math.max(.30, 1.05 - depth * .03);
+  return Math.max(.66, 1.06 - depth * .02);
 }
 /** 그 층의 초당 젠 수 — 목표 생존 수를 채우는 속도(경제 시뮬레이션과 방치 정산이 함께 쓴다). */
 export function fieldSpawnRate(floor: number): number { return spawnsPerRefill(floor) / spawnRefillSeconds(floor); }

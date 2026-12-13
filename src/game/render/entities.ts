@@ -27,7 +27,7 @@ import { hasRobeSheet, mageRobeIndexFor } from './robes';
 import { WEAPON_GUARD, weaponIndexFor, weaponPose } from './weapons';
 import { BOW_GRIP, bowIndexFor, bowPlacement } from './bows';
 import { STAFF_GRIP, staffIndexFor, staffPlacement } from './staffs';
-import type { GameView } from '../render';
+import { fieldArtScale, type GameView } from '../render';
 import { drawHeroHpBar, HERO_HP_BAR } from './heroHpBar';
 
 function syncWeapon(view: GameView, save: Save, texture: Texture, art: string, attacking: boolean, motion: 'idle' | 'walk', walkingFrame: number): void {
@@ -791,7 +791,8 @@ export function drawHero(this: GameView, world: CombatEngine, x: number, y: numb
     if (this.hero.texture !== displayTexture) this.hero.texture = displayTexture;
     this.hero.anchor.y = animation === 'walk' ? walkAnchors[pilotWalk][walkingFrame] : .97;
     const bodyPx = heroBodyHeight(art, texture.height);
-    const scale = heroScale(this.app.screen.height, art, texture.height);
+    // 넓은 필드(2026-12-13) — 캐릭터만 0.72배로 줄인다. 머리 위 체력바는 이 배율을 따라간다(`heroHpBar`).
+    const scale = heroScale(this.app.screen.height, art, texture.height) * fieldArtScale(this);
     this.hero.tint = heroTint;
     if (plain) {
       // 궁수·마법사: 장비 오버레이(투구·대검·착용 무기)는 숨기고 기본 시트만 그린다.
@@ -912,7 +913,7 @@ export function updateAfterimages(this: GameView, world: CombatEngine, project: 
     // 폴백 모드는 기존처럼 통합 바디 한 장을 쓴다(작업 140 요구 4).
     const costumeSources = costumeGhostSources(this.costume);
     for (const effect of world.effects) {
-      if (!['spin', 'slam', 'power', 'destroy', 'hell'].includes(effect.kind) || effect.age > .19) continue;
+      if (!['spin', 'slam', 'destroy', 'hell'].includes(effect.kind) || effect.age > .19) continue;
       const index = Math.floor(effect.age / .065);
       if (index >= 3 || index <= (this.ghostEmissions.get(effect) ?? -1)) continue;
       this.ghostEmissions.set(effect, index);
@@ -1082,11 +1083,14 @@ export function drawEntities(this: GameView, world: CombatEngine, project: (x: n
       // 정예는 일반 몹보다 1.22배 큰 몸으로 서고, 발밑에 금빛 오라가 돈다(작업 206).
       // 30~39층 '군주의 그림자'는 같은 보스 시트를 층에 따라 키운다(그림 새로 0장).
       const bodyScale = enemy.boss ? .16 * look.scale : elite ? .095 * ELITE_MOB_SCALE : .095;
-      const scale = h * bodyScale / texture.height;
+      // 넓은 필드(2026-12-13) — 몹만 0.72배로 줄인다. 체력바·데미지 숫자는 줄이지 않는다(가독성).
+      const art = fieldArtScale(this);
+      const scale = h * bodyScale * art / texture.height;
       if (elite) {
         const pulse = .5 + Math.sin(time * 2.6 + enemy.step) * .5;
-        this.ground.ellipse(x, y - 3, 27 + pulse * 2, 9 + pulse).fill({ color: 0xffb347, alpha: .16 + pulse * .1 });
-        this.ground.ellipse(x, y - 3, 27 + pulse * 2, 9 + pulse).stroke({ width: 1, color: 0xffd166, alpha: .32 + pulse * .18 });
+        const aura = fieldArtScale(this);
+        this.ground.ellipse(x, y - 3, (27 + pulse * 2) * aura, (9 + pulse) * aura).fill({ color: 0xffb347, alpha: .16 + pulse * .1 });
+        this.ground.ellipse(x, y - 3, (27 + pulse * 2) * aura, (9 + pulse) * aura).stroke({ width: 1, color: 0xffd166, alpha: .32 + pulse * .18 });
       }
       // 적 공격 모션(작업 245): 때리는 순간 플레이어 쪽으로 몸을 실어 내딛고(빠르게 나갔다 천천히 돌아온다)
       // 몸을 살짝 앞으로 늘인다. 이동·피격과 무관하게 시각만 움직인다.
@@ -1095,7 +1099,7 @@ export function drawEntities(this: GameView, world: CombatEngine, project: (x: n
       const jab = strike <= 0 ? 0 : strike < .34 ? strike / .34 : Math.max(0, 1 - (strike - .34) / .66);
       const reach = (enemy.boss ? 26 : 16) * jab;
       const towardX = hx - x, towardY = hy - y, toward = Math.hypot(towardX, towardY) || 1;
-      this.ground.ellipse(x, y - 3, Math.max(enemy.boss ? 32 : 19, texture.width * scale * .42), enemy.boss ? 10 : 7).fill({ color: 0x000000, alpha: .48 });
+      this.ground.ellipse(x, y - 3, Math.max((enemy.boss ? 32 : 19) * art, texture.width * scale * .42), (enemy.boss ? 10 : 7) * art).fill({ color: 0x000000, alpha: .48 });
       sprite.position.set(x + (enemy.hit > 0 ? Math.sin(time * 58) * 3 : 0) + towardX / toward * reach, y + (enemy.hit > 0 ? 2 : 0) + towardY / toward * reach * .55);
       const face = enemyFacing(enemy, world.player, sprite.scale.x);
       sprite.scale.set(scale * face * (enemy.hit > 0 ? 1.08 : 1) * (1 + jab * .08), scale * (enemy.hit > 0 ? .84 : 1) * (1 - jab * .07));
@@ -1103,7 +1107,7 @@ export function drawEntities(this: GameView, world: CombatEngine, project: (x: n
       sprite.tint = enemy.hit > 0 ? 0xffffff : jab > .18 ? 0xffb9a4 : elite ? 0xffe4bb : look.tint;
       sprite.alpha = 1;
       const barWidth = enemy.boss ? 40 : elite ? 30 : 26;
-      const barY = y - h * bodyScale - 7;
+      const barY = y - h * bodyScale * art - 7;
       this.effects.rect(x - barWidth / 2, barY, barWidth, 3).fill(0x251517);
       this.effects.rect(x - barWidth / 2, barY, barWidth * Math.max(0, enemy.hp / enemy.maxHp), 3).fill(elite ? 0xe0873a : 0xd53b3a);
       this.enemyLabels.get(enemy)?.position.set(x, barY - 3);

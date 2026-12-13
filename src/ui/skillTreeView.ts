@@ -20,7 +20,7 @@ import { totalStats, type Save } from '../game/store';
 import { jobOrDefault, passives, skills, type Job, type PassiveId, type SkillId } from '../game/skills';
 import {
   investSkillPoint, resetSkillTree, skillNameOf, skillNodeStatus, skillTreeEdges, skillTreeFor, skillValueRows,
-  skillsResetIsFree, TIER_GATE, type SkillNodeStatus, type SkillTreeNode
+  skillsResetIsFree, tierCountFor, tierGate, type SkillNodeStatus, type SkillTreeNode
 } from '../game/skillTree';
 import { spLedger, spBookBonus, SP_FIRST_RANK } from '../game/skillPoints';
 import { unequipSkill } from '../game/loadout';
@@ -131,15 +131,17 @@ export function skillTreePanel(ui: Interface, save: Save, job: Job, selection: S
   edges.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>`;
   canvas.append(edges);
 
-  for (const tier of [1, 2, 3, 4] as const) {
+  // 줄 수는 직업마다 다르다(전사 4 · 궁수·마법사 3) — `tierCountFor`가 정한 만큼만 그린다.
+  const tiers = Array.from({ length: tierCountFor(job) }, (_, index) => index + 1);
+  for (const tier of tiers) {
     const inTier = nodes.filter(node => node.tier === tier);
     if (!inTier.length) continue;
-    const row = el('div', 'skill-tier', '', { 'data-tier': String(tier) });
+    const row = el('div', 'skill-tier', '', { 'data-tier': String(tier), 'data-count': String(inTier.length) });
     const learned = inTier.filter(node => statuses.get(node.id)?.learned).length;
     const label = el('div', 'skill-tier-label');
     label.append(el('b', 'skill-tier-name', `TIER ${tier}`), el('span', 'skill-tier-count', `${learned}/${inTier.length}`));
     if (tier > 1) {
-      const gate = TIER_GATE[tier];
+      const gate = tierGate(tier);
       const spent = spLedger(save).spent;
       label.append(
         el('span', 'skill-tier-gate', `윗줄 스킬 Lv.${gate.prerequisiteLevel}`),
@@ -371,12 +373,12 @@ export function patchSkillLive(ui: Interface): void {
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex] as HTMLElement;
     const tier = Number(row.dataset.tier);
-    if (!(tier >= 1 && tier <= 4)) continue;
+    if (!(tier >= 1 && tier <= tierCountFor(job))) continue;
     const inTier = nodes.filter(node => node.tier === tier);
     writeWhenDifferent(row.querySelector('.skill-tier-count'),
       `${inTier.filter(node => statuses.get(node.id)?.learned).length}/${inTier.length}`);
     if (tier > 1) {
-      const gate = TIER_GATE[tier as 2 | 3 | 4];
+      const gate = tierGate(tier);
       const invested = row.querySelector('.skill-tier-sp');
       writeWhenDifferent(invested, `투자 ${Math.min(ledger.spent, gate.minInvestedSp)}/${gate.minInvestedSp} SP`);
       invested?.classList.toggle('is-met', ledger.spent >= gate.minInvestedSp);

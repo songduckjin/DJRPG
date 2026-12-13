@@ -186,7 +186,8 @@ test('화면 배선 — 적 이름·틴트·시트가 테마 표를 읽는다', 
   assert.doesNotMatch(entities, /'정예 해골'/, '정예 이름 하드코딩 제거');
   const field = await readFile(join(root, 'src/game/render/field.ts'), 'utf8');
   assert.match(field, /zoneOf\(world\.save\.floor\)/, '구역 조명이 층을 읽는다');
-  assert.match(field, /placeFieldScene\(this, world\.player, world\.save\.floor\)/);
+  // 2026-12-13 넓은 필드: 장면은 **카메라**(= 캐릭터) 자리에 고정된다 — 화면이 월드 위를 지나간다.
+  assert.match(field, /placeFieldScene\(this, this\.camera, world\.save\.floor\)/);
   const render = await readFile(join(root, 'src/game/render.ts'), 'utf8');
   for (const path of ['/assets/castle/knight_idle_v1.png', '/assets/castle/walk8_knight_v1.png', '/assets/castle/priest_idle_v1.png',
     '/assets/castle/walk8_priest_v1.png', '/assets/castle/bonelancer_idle_v1.png', '/assets/castle/walk8_bonelancer_v1.png',

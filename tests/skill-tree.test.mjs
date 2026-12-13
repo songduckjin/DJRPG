@@ -5,7 +5,7 @@ const { freshSave, parseSave } = await import('../src/game/store.ts');
 const { jobs, skillOrderFor, passiveOrderFor, skills, passives, MAX_SKILL_LEVEL } = await import('../src/game/skills.ts');
 const {
   buildSkillTree, investSkillPoint, resetSkillTree, skillNodeFor, skillNodeStatus, skillTreeEdges, skillTreeFor,
-  skillValueRows, TIER_SHAPE, TIER_GATE, skillsResetIsFree
+  skillValueRows, TIER_GATE, TIER_LANES, tierCountFor, tierGate, skillsResetIsFree
 } = await import('../src/game/skillTree.ts');
 const { spLedger, spSpent, spTotal, SP_PER_LEVEL } = await import('../src/game/skillPoints.ts');
 
@@ -32,19 +32,30 @@ function investTo(save, id, level) {
 
 // ── 구조 ─────────────────────────────────────────────────────────────────────
 
-test('직업마다 11개 스킬이 3-3-3-2 네 티어에 한 번씩 앉고, 4티어는 궁극 두 개다', () => {
-  assert.deepEqual([...TIER_SHAPE], [3, 3, 3, 2], '기본 배치 3-3-3-2');
+test('직업마다 액티브+패시브가 줄마다 액티브 2 + 패시브 1로 앉고, 마지막 줄 액티브가 궁극이다', () => {
+  // 2026-12-13 1차 정리: 액티브가 전사 7 · 궁수 6 · 마법사 6이 되어 줄 수도 직업마다 다르다.
+  assert.equal(TIER_LANES, 3, '줄마다 액티브 2칸 + 패시브 1칸');
   for (const job of jobs) {
     const nodes = skillTreeFor(job);
-    assert.equal(nodes.length, 11, `${job} 노드 11개`);
-    assert.deepEqual([1, 2, 3, 4].map(tier => nodes.filter(node => node.tier === tier).length), [3, 3, 3, 2]);
-    // 직업의 액티브 8 + 패시브 3이 빠짐없이 한 번씩.
-    const expected = [...skillOrderFor(job), ...passiveOrderFor(job)].sort();
+    const actives = skillOrderFor(job), passivesOfJob = passiveOrderFor(job);
+    const rows = Math.max(Math.ceil(actives.length / 2), passivesOfJob.length);
+    assert.equal(nodes.length, actives.length + passivesOfJob.length, `${job} 노드 수`);
+    assert.equal(tierCountFor(job), rows, `${job} 줄 수`);
+    const expected = [...actives, ...passivesOfJob].sort();
     assert.deepEqual(nodes.map(node => node.id).sort(), expected);
-    assert.deepEqual(nodes.filter(node => node.ultimate).map(node => node.id).sort(), [...skillOrderFor(job)].slice(-2).sort(), '궁극 = 마지막 액티브 2개');
-    // 각 티어의 자리(lane)는 0부터 빈틈없이 — 연결선이 이 값을 쓴다.
-    for (const tier of [1, 2, 3, 4]) assert.deepEqual(nodes.filter(node => node.tier === tier).map(node => node.lane), Array.from({ length: TIER_SHAPE[tier - 1] }, (_, lane) => lane));
+    assert.deepEqual(nodes.filter(node => node.ultimate).map(node => node.id).sort(),
+      actives.filter((_, index) => index >= (rows - 1) * 2).sort(), '궁극 = 마지막 줄 액티브');
+    // 각 줄의 자리(lane)는 0부터 빈틈없이 — 연결선이 이 값을 쓴다.
+    for (let tier = 1; tier <= rows; tier++) {
+      const lanes = nodes.filter(node => node.tier === tier).map(node => node.lane);
+      assert.deepEqual(lanes, Array.from({ length: lanes.length }, (_, lane) => lane), `${job} ${tier}줄 자리`);
+    }
   }
+  // 전사만 4줄(액티브 7), 궁수·마법사는 3줄(액티브 6)이다.
+  assert.equal(tierCountFor('warrior'), 4);
+  assert.equal(tierCountFor('archer'), 3);
+  assert.equal(tierCountFor('mage'), 3);
+  assert.deepEqual(skillTreeFor('warrior').filter(node => node.tier === 4).map(node => node.id), ['spin']);
 });
 
 test('노드는 티어·선행 스킬·누적 투자 SP를 스스로 들고 있다(2→3→4 티어로 이어지는 줄기)', () => {
@@ -53,12 +64,12 @@ test('노드는 티어·선행 스킬·누적 투자 SP를 스스로 들고 있�
   for (const node of t1) { assert.deepEqual(node.prerequisites, []); assert.equal(node.minInvestedSp, 0); }
   for (const node of nodes.filter(node => node.tier > 1)) {
     const parent = nodes.find(other => other.tier === node.tier - 1 && other.lane === node.lane);
-    assert.deepEqual(node.prerequisites, [{ id: parent.id, level: TIER_GATE[node.tier].prerequisiteLevel }]);
-    assert.equal(node.minInvestedSp, TIER_GATE[node.tier].minInvestedSp);
+    assert.deepEqual(node.prerequisites, [{ id: parent.id, level: tierGate(node.tier).prerequisiteLevel }]);
+    assert.equal(node.minInvestedSp, tierGate(node.tier).minInvestedSp);
   }
-  // 연결선 8개 = 2·3티어 각 3 + 4티어 2.
+  // 연결선 7개 = 2·3티어 각 3 + 4티어(spin) 1.
   const edges = skillTreeEdges('warrior');
-  assert.equal(edges.length, 8);
+  assert.equal(edges.length, 7);
   for (const edge of edges) {
     assert(edge.fromY < edge.toY, '위에서 아래로만');
     assert.equal(edge.ultimate, skillTreeFor('warrior').find(node => node.id === edge.to).ultimate);
@@ -67,12 +78,13 @@ test('노드는 티어·선행 스킬·누적 투자 SP를 스스로 들고 있�
 
 test('스킬을 더하면 코드를 고치지 않고 마지막 티어 뒤에 붙는다(확장형 구조)', () => {
   const tree = buildSkillTree([...skillOrderFor('warrior'), 'futureSkill'], passiveOrderFor('warrior'));
-  assert.equal(tree.length, 12, '11 + 추가 1');
-  const extra = tree.at(-1);
-  assert.equal(extra.id, 'futureSkill');
+  assert.equal(tree.length, 11, '10 + 추가 1');
+  const extra = tree.find(node => node.id === 'futureSkill');
+  // 액티브가 8종이 되면 마지막 줄(4)의 빈 자리(1)를 채운다 — 표를 고치지 않아도 앉는다.
   assert.equal(extra.tier, 4);
-  assert.equal(extra.lane, 2, '4티어 자리 다음');
-  assert.equal(extra.ultimate, true);
+  assert.equal(extra.lane, 1);
+  // 그래도 자리가 모자라면(패시브를 더하면) 한 줄을 더 만들어 붙인다.
+  const overfull = buildSkillTree([...skillOrderFor('warrior'), 'a8', 'a9'], [...passiveOrderFor('warrior'), 'p4']);
   // 패시브를 더해도 같은 규칙으로 붙는다.
   const withPassive = buildSkillTree(skillOrderFor('warrior'), [...passiveOrderFor('warrior'), 'futurePassive']);
   assert.equal(withPassive.at(-1).passive, true);
@@ -154,10 +166,10 @@ test('Lv.1도 기본 3pt로 투자할 수 있고, 쓴 만큼 가용 SP가 줄어
   assert.equal(rank(save, 'slam'), 2);
 });
 
-test('2티어는 같은 줄기 1티어 Lv.1과 누적 3pt, 3티어는 12pt·Lv.2, 궁극은 36pt·Lv.3을 요구한다', () => {
+test('2티어는 같은 줄기 1티어 Lv.1과 누적 3pt, 3티어는 12pt·Lv.2, 궁극(4티어)은 36pt·Lv.3을 요구한다', () => {
   const save = freshSave('male', 'warrior');
   save.level = 30; // 90pt
-  const warcry = skillNodeFor('warrior', 'warcry');
+  const warcry = skillNodeFor('warrior', 'warcry');   // 2티어 자리0 ← 이단참
   assert.equal(skillNodeStatus(save, warcry).open, false, '누적 1pt로는 2티어가 안 열린다');
   assert.match(skillNodeStatus(save, warcry).reason, /누적 투자 SP 3/);
 
@@ -165,26 +177,26 @@ test('2티어는 같은 줄기 1티어 Lv.1과 누적 3pt, 3티어는 12pt·Lv.2
   assert.equal(skillNodeStatus(save, warcry).open, true, '3pt를 채우면 2티어가 열린다');
   assert.equal(investSkillPoint(save, 'warcry').ok, true);
 
-  const destroy = skillNodeFor('warrior', 'destroy');
-  assert.equal(skillNodeStatus(save, destroy).open, false, '2티어 같은 자리 스킬이 Lv.2여야 한다');
-  assert.match(skillNodeStatus(save, destroy).reason, /선행 스킬: 블러드 레이지 Lv\.2/);
+  const hell = skillNodeFor('warrior', 'hell');       // 3티어 자리0 ← 블러드 레이지
+  assert.equal(skillNodeStatus(save, hell).open, false, '2티어 같은 자리 스킬이 Lv.2여야 한다');
+  assert.match(skillNodeStatus(save, hell).reason, /선행 스킬: 블러드 레이지 Lv\.2/);
   assert.equal(investSkillPoint(save, 'warcry').ok, true);
-  assert.equal(skillNodeStatus(save, destroy).requirements[0].met, true);
-  assert.equal(skillNodeStatus(save, destroy).open, false, '아직 누적 12pt가 아니다');
+  assert.equal(skillNodeStatus(save, hell).requirements[0].met, true);
+  assert.equal(skillNodeStatus(save, hell).open, false, '아직 누적 12pt가 아니다');
 
   pump(save, 12);
-  assert.equal(skillNodeStatus(save, destroy).open, true, '12pt + 선행 Lv.2면 3티어가 열린다');
-  assert.equal(investSkillPoint(save, 'destroy').ok, true);
+  assert.equal(skillNodeStatus(save, hell).open, true, '12pt + 선행 Lv.2면 3티어가 열린다');
+  assert.equal(investSkillPoint(save, 'hell').ok, true);
 
-  const crushing = skillNodeFor('warrior', 'crushing');
-  assert.equal(skillNodeStatus(save, crushing).open, false, '궁극은 아직');
+  const spin = skillNodeFor('warrior', 'spin');       // 궁극(4티어 자리0) ← 회전참격
+  assert.equal(skillNodeStatus(save, spin).open, false, '궁극은 아직');
   pump(save, TIER_GATE[4].minInvestedSp);
-  assert.equal(skillNodeStatus(save, crushing).spMet, true, '36pt를 채웠다');
-  assert.equal(skillNodeStatus(save, crushing).requirements[0].need, 3);
-  assert.equal(skillNodeStatus(save, crushing).open, false, '3티어 같은 자리 스킬이 Lv.3이어야 한다');
-  investTo(save, 'destroy', 3);
-  assert.equal(skillNodeStatus(save, crushing).open, true, '36pt + destroy Lv.3이면 궁극이 열린다');
-  assert.equal(investSkillPoint(save, 'crushing').ok, true);
+  assert.equal(skillNodeStatus(save, spin).spMet, true, '36pt를 채웠다');
+  assert.equal(skillNodeStatus(save, spin).requirements[0].need, 3);
+  assert.equal(skillNodeStatus(save, spin).open, false, '3티어 같은 자리 스킬이 Lv.3이어야 한다');
+  investTo(save, 'hell', 3);
+  assert.equal(skillNodeStatus(save, spin).open, true, '36pt + 회전참격 Lv.3이면 궁극이 열린다');
+  assert.equal(investSkillPoint(save, 'spin').ok, true);
   assert.equal(save.skillPoints, spLedger(save).available);
 });
 

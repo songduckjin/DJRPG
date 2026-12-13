@@ -1,11 +1,11 @@
 import type { Action } from '../game/world';
 import { jobOrDefault, type ArcherPassiveId, type ArcherSkillId, type Job, type MagePassiveId, type MageSkillId, type PassiveId, type WarriorPassiveId, type WarriorSkillId } from '../game/skills';
 
-const warriorFrames: Record<WarriorSkillId, number> = { slash2: 0, spin: 1, crushing: 2, slam: 3, warcry: 4, power: 5, destroy: 6, hell: 7 };
+const warriorFrames: Record<WarriorSkillId, number> = { slash2: 0, spin: 1, crushing: 2, slam: 3, warcry: 4, destroy: 6, hell: 7 };
 /** 궁수 스킬 아이콘 시트(`archer-skills.png`, 4×2)의 칸 번호 — `archerSkillOrder` 순서. */
-const archerFrames: Record<ArcherSkillId, number> = { doubleShot: 0, multiShot: 1, pierceShot: 2, iceArrow: 3, hawkEye: 4, snipe: 5, stormVolley: 6, arrowRain: 7 };
+const archerFrames: Record<ArcherSkillId, number> = { multiShot: 1, pierceShot: 2, iceArrow: 3, hawkEye: 4, stormVolley: 6, arrowRain: 7 };
 /** 마법사 스킬 아이콘 시트(`mage-skills.png`, 4×2)의 칸 번호 — `mageSkillOrder` 순서. */
-const mageFrames: Record<MageSkillId, number> = { fireBolt: 0, iceBolt: 1, chainLightning: 2, manaBurst: 3, frostNova: 4, arcaneShield: 5, meteorStrike: 6, arcaneOverlord: 7 };
+const mageFrames: Record<MageSkillId, number> = { fireBolt: 0, chainLightning: 2, frostNova: 4, arcaneShield: 5, meteorStrike: 6, arcaneOverlord: 7 };
 export function skillIconSheet(kind: Action): 'field-skills' | 'archer-skills' | 'mage-skills' {
   if (kind === 'attack') return 'field-skills';
   if (kind in archerFrames) return 'archer-skills';

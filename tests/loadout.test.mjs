@@ -21,8 +21,8 @@ test('a newly learned active skill is available but is not silently auto equippe
   assert.deepEqual(parseSave(JSON.parse(JSON.stringify(save))).quickSlots,[null,'slash2',null]);
 });
 test('a fourth skill replaces only the field circle chosen by the player',()=>{
-  const save=freshSave();save.learned=['slash2','spin','slam','power'];save.quickSlots=['slash2','spin','slam'];
-  assert.deepEqual(availableSkills(save),['power']);assert(equipSkill(save,'power',1).ok);assert.deepEqual(save.quickSlots,['slash2','power','slam']);assert.deepEqual(availableSkills(save),['spin']);
+  const save=freshSave();save.learned=['slash2','spin','slam','destroy'];save.quickSlots=['slash2','spin','slam'];
+  assert.deepEqual(availableSkills(save),['destroy']);assert(equipSkill(save,'destroy',1).ok);assert.deepEqual(save.quickSlots,['slash2','destroy','slam']);assert.deepEqual(availableSkills(save),['spin']);
 });
 test('unlearned skills, invalid slots and duplicates never change equipment',()=>{
   const save=freshSave();save.learned=['spin'];const original=JSON.stringify(save);

@@ -1,4 +1,4 @@
-/** 액티브 24종의 판정·지면 표시 공용 규격. 단위는 월드 좌표(px), arc는 중심선 양쪽 각도(rad). */
+/** 액티브 **19종**의 판정·지면 표시 공용 규격(2026-12-13 1차 스킬 정리로 5종 삭제). 단위는 월드 좌표(px), arc는 중심선 양쪽 각도(rad). */
 import { skillDuration, skillRange, type PassiveId, type SkillId } from '../skills';
 
 export type SkillAreaKind = 'arc' | 'box' | 'circle' | 'projectile' | 'buff' | 'single';
@@ -22,21 +22,17 @@ export function insideWaterCannon(x: number, y: number, sx: number, sy: number, 
 /** 고정 반경만 기록한다. 레벨에 따라 커지는 사거리는 skillRange가 계산한다. */
 export const SKILL_AREAS: Record<SkillId, SkillAreaRule> = {
   slash2: { kind: 'box', halfWidth: 90 }, slam: { kind: 'circle' },
-  warcry: { kind: 'buff', radius: 115 }, power: { kind: 'single' },
+  warcry: { kind: 'buff', radius: 115 },
   destroy: { kind: 'box', halfWidth: 80 }, hell: { kind: 'circle' },
   crushing: { kind: 'single' }, spin: { kind: 'circle' },
-  doubleShot: { kind: 'projectile', projectileRadius: 40 },
   multiShot: { kind: 'projectile', projectileRadius: 34 },
   pierceShot: { kind: 'projectile', projectileRadius: 24 },
   iceArrow: { kind: 'projectile', projectileRadius: 62 },
   hawkEye: { kind: 'buff' },
-  snipe: { kind: 'projectile', projectileRadius: 38 },
   stormVolley: { kind: 'projectile', projectileRadius: 34 },
   arrowRain: { kind: 'circle', radius: 92 },
   fireBolt: { kind: 'projectile', projectileRadius: 36 },
-  iceBolt: { kind: 'projectile', projectileRadius: 52 },
   chainLightning: { kind: 'projectile', projectileRadius: 40 },
-  manaBurst: { kind: 'circle', radius: 96 },
   frostNova: { kind: 'circle' }, arcaneShield: { kind: 'buff' },
   meteorStrike: { kind: 'circle', radius: 110 },
   arcaneOverlord: { kind: 'projectile', projectileRadius: WATER_CANNON_HALF_WIDTH }
@@ -72,10 +68,6 @@ export function iceArrowSlow(level: number): { duration: number; speedScale: num
 
 /** 체인 라이트닝의 다음 표적은 직전 표적에서 이 거리 안의 가장 가까운 미피격 적이다. */
 export const CHAIN_LIGHTNING_JUMP_RADIUS = 108;
-/** 아이스 볼트 고드름은 고정 반경 대신 비행 시간으로만 정리된다. */
-export const ICE_BOLT_SHARD_SPEED = 480;
-export const ICE_BOLT_SHARD_LIFETIME = 3;
-
 /** 붉은 검기는 시전 초반에 빠르게 끝까지 뻗고, 남은 시간은 잔상으로 남는다. */
 export function destroyTravelProgress(age: number, duration: number): number { return Math.min(1, age / duration * 2.2); }
 

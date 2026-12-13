@@ -108,6 +108,9 @@ async function start(): Promise<void> {
     if (pendingMessage) ui.message(pendingMessage);
     if (offlineReward) ui.showOfflineReward(offlineReward);
     const view = new GameView();
+    // 넓은 필드(2026-12-13) — 이 뷰만 카메라가 캐릭터를 따라가고 액터가 0.72배가 된다.
+    // 던전·방어전·월드보스는 각자 새 뷰를 만들어 기본값(고정 카메라)을 쓴다.
+    view.fieldView = true;
     let renderTotal = 0;
     await view.mount(ui.canvasHost, (loaded, total) => {
       renderTotal = total;

@@ -40,13 +40,15 @@ const EXPECTED = {
   // 바뀌면 같은 시드라도 그 뒤의 난수 순서가 달라져(드롭 1건마다 등급·강화·추가옵션을 더 굴린다)
   // 전투 중 판정이 갈리고, 자동 장착되는 장비도 달라진다 — 그래서 60초 시나리오의 처치 수·체력·가방이
   // 조금씩 다르다. 방치 사냥 생존 가동률·층 보상 배율까지 통합한 현재 스냅샷이다.
+  // **2026-12-13 넓은 맵·다수 젠**(의도한 변경): 목표 생존 수가 16~24로 오르고 리필이 3마리씩이라
+  // 같은 60초에 몹이 더 많이 오고(60 → 81·80마리) 난수 흐름도 함께 달라진다. 그래서 처치·보스·층이 바뀐다.
   'field-boss-win': {
-    gold: 2164, exp: 1176, level: 10, floor: 8, maxFloor: 8, floorKills: 10, kills: 60, bossKills: 2,
-    playSeconds: 59.999999999997875, stones: 3, salvageCount: 0, tutorial: 3, health: 6,
+    gold: 1776, exp: 1300, level: 10, floor: 7, maxFloor: 7, floorKills: 8, kills: 81, bossKills: 1,
+    playSeconds: 59.999999999997875, stones: 3, salvageCount: 0, tutorial: 3, health: 173,
     dungeonFloor: 0, bossRetryFloor: 0, bag: 0
   },
   'field-boss-loss': {
-    gold: 1200, exp: 950, level: 7, floor: 6, maxFloor: 6, floorKills: 0, kills: 54, bossKills: 0,
+    gold: 1346, exp: 1210, level: 7, floor: 6, maxFloor: 6, floorKills: 0, kills: 80, bossKills: 0,
     playSeconds: 59.999999999997875, stones: 3, salvageCount: 0, tutorial: 3, health: 0,
     dungeonFloor: 0, bossRetryFloor: 6, bag: 0
   },
@@ -54,12 +56,13 @@ const EXPECTED = {
     progress: {
       // 2026-11-25: 사망 리셋·목표 하향 뒤 12시간은 8층에서 9층으로만 오른다(예전 15층) — 시험 세이브가
       // 15층부터 자주 쓰러지는 스펙이라 목표(34)를 한 번도 안 죽고 채우지 못한다.
-      gold: 328875, exp: 229665, level: 16, floor: 9, maxFloor: 10, floorKills: 12, kills: 49515, bossKills: 0,
-      playSeconds: 0, stones: 12, salvageCount: 0, tutorial: 3, health: 320, dungeonFloor: 0, bossRetryFloor: 0, bag: 10
+      // 2026-12-13 다수 젠: 필드 젠이 2.9~4.5배라 12시간 방치도 그만큼 더 잡는다(49,515 → 76,081).
+      gold: 561487, exp: 163491, level: 17, floor: 10, maxFloor: 10, floorKills: 30, kills: 76081, bossKills: 0,
+      playSeconds: 0, stones: 12, salvageCount: 0, tutorial: 3, health: 332, dungeonFloor: 0, bossRetryFloor: 0, bag: 16
     },
     reward: {
-      seconds: 43200, kills: 49515, exp: 544665, gold: 346605, levels: 1, startFloor: 8, endFloor: 9,
-      bossKills: 0, deaths: 0, items: 10, missedDrops: 0, salvaged: { count: 0, gold: 0, stones: 0 }
+      seconds: 43200, kills: 76081, exp: 836891, gold: 580007, levels: 2, startFloor: 8, endFloor: 10,
+      bossKills: 0, deaths: 0, items: 16, missedDrops: 0, salvaged: { count: 0, gold: 0, stones: 0 }
     }
   },
   'dungeon-1-clear': {
@@ -120,8 +123,8 @@ test('필드·방치·던전 진행 결과가 리팩터링 전 스냅샷과 같�
 test('보스 승패가 세이브에 남기는 층 기록 — 승리는 +1층·재도전 기록 없음, 패배는 재도전 층', () => {
   const actual = recordScenarios();
   const win = actual['field-boss-win'], loss = actual['field-boss-loss'];
-  assert.equal(win.bossKills, 2, '목표가 짧아져 60초에 보스를 두 번 잡는다');
-  assert.equal(win.floor, 8, '60초에 보스를 두 번 잡아 6층 → 8층');
+  assert.equal(win.bossKills, 1, '60초에 보스를 한 번 잡는다(넓은 필드 스냅샷)');
+  assert.equal(win.floor, 7, '보스를 잡아 6층 → 7층');
   assert.equal(win.floorKills < 585, true, '보스를 잡아 새 층에서 진행도가 다시 0부터 쌓인다');
   assert.equal(win.bossRetryFloor, 0, '이기고 올라가면 재도전 기록은 지운다');
   assert.equal(loss.bossKills, 0);

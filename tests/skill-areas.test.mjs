@@ -11,8 +11,8 @@ const vfx = readFileSync(new URL('../src/game/render/vfx.ts', import.meta.url), 
 class FixedCombat extends CombatEngine { tickEnemies(_dt) {} }
 const dummy = (x, y = 0) => ({ x, y, hp: 100000, maxHp: 100000, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 });
 
-test('액티브 24종과 패시브 9종이 공용 범위 표에 빠짐없이 있다', () => {
-  assert.equal(allSkillIds.length, 24); assert.equal(allPassiveIds.length, 9);
+test('액티브 19종과 패시브 9종이 공용 범위 표에 빠짐없이 있다', () => {
+  assert.equal(allSkillIds.length, 19); assert.equal(allPassiveIds.length, 9);
   assert.deepEqual(Object.keys(SKILL_AREAS).sort(), [...allSkillIds].sort());
   assert.deepEqual(Object.keys(PASSIVE_AREAS).sort(), [...allPassiveIds].sort());
   for (const id of allSkillIds) for (const level of [1, 10]) {
@@ -69,45 +69,21 @@ test('와일드 스탬프는 자신 중심 원형이며 레벨마다 반경과 �
   assert.equal(world.enemies[4].hp, world.enemies[4].maxHp);
 });
 
-test('파워 스트라이크는 선택한 적 한 명만 5.5배로 때리고 타격 자리를 표시한다', () => {
-  const save = freshSave();
-  save.learned = ['power']; save.quickSlots = ['power', null, null];
-  const world = new CombatEngine(save);
-  world.critRoll = () => 1;
-  world.enemies = [50, 70].map(x =>
-    ({ x, y: 0, hp: 10000, maxHp: 10000, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 }));
-  world.action('power');
-  assert.equal(skillArea('power', 1).kind, 'single');
-  assert(Math.abs(world.enemies[0].maxHp - world.enemies[0].hp - totalStats(save).attack * 5.5 * skillDamageScale(1)) < 1e-6);
-  assert.equal(world.enemies[1].hp, world.enemies[1].maxHp);
-  assert.equal(world.effects.find(effect => effect.kind === 'power').x, 50);
-});
-
-test('더블 샷은 두 화살이 동시에 출발해 같은 적에게 두 번 피해를 준다', () => {
-  const save = freshSave('male', 'archer'); save.learned = ['doubleShot']; save.quickSlots = ['doubleShot', null, null];
-  const world = new FixedCombat(save); world.critRoll = () => 1; world.enemies = [dummy(160)];
-  world.action('doubleShot'); world.cooldown.attack = 999;
-  const shots = world.effects.filter(effect => effect.kind === 'shot');
-  assert.equal(shots.length, 2);
-  assert.equal(shots[0].age, shots[1].age);
-  assert.equal(shots[0].duration, shots[1].duration);
-  world.update(.25);
-  assert(Math.abs(world.enemies[0].maxHp - world.enemies[0].hp - totalStats(save).attack * 1.35 * 2) < 1e-6);
-});
-
-test('궁수 화살은 움직이는 적을 추적하지 않고 발사 방향으로 직진한다', () => {
-  const save = freshSave('female', 'archer'); save.learned = ['doubleShot']; save.quickSlots = ['doubleShot', null, null];
+test('관통 사격은 한 발이 여러 적을 꿰뚫고 발사 방향으로 직진한다', () => {
+  const save = freshSave('male', 'archer'); save.learned = ['pierceShot']; save.quickSlots = ['pierceShot', null, null];
   const world = new FixedCombat(save); world.critRoll = () => 1;
-  const enemy = dummy(160); world.enemies = [enemy];
-  world.action('doubleShot'); world.cooldown.attack = 999;
+  const near = dummy(150), far = dummy(240); world.enemies = [near, far];
+  world.action('pierceShot'); world.cooldown.attack = 999;
   const shots = world.effects.filter(effect => effect.kind === 'shot');
-  assert.equal(shots.length, 2);
-  assert(shots.every(effect => effect.aim === undefined && effect.tx === 160 && effect.ty === 0));
-  enemy.x = 300; enemy.y = 120;
-  world.update(.08);
-  assert(shots.every(effect => effect.tx === 160 && effect.ty === 0));
-  world.update(.2);
-  assert.equal(enemy.hp, enemy.maxHp);
+  assert.equal(shots.length, 1);
+  // 관통 사격은 적을 겨누지 않고 **바라보는 방향**으로 사거리 끝까지 날린다(추적 없음).
+  const fired = shots[0];
+  assert.equal(fired.aim, undefined);
+  assert(Math.abs(Math.hypot(fired.tx - fired.x, fired.ty - fired.y) - skillArea('pierceShot', 1).range) < 1e-6);
+  assert(fired.piercing);
+  world.update(.3);
+  assert(near.hp < near.maxHp, '가까운 적을 맞는다');
+  assert(far.hp < far.maxHp, '그 뒤의 적도 꿰뚫고 지나간다');
 });
 
 test('멀티 샷 다섯 화살은 최대 사거리까지 관통하고 적마다 한 번만 때린다', () => {
@@ -144,23 +120,6 @@ test('멀티 샷은 레벨이 오르면 화살 수와 부채꼴 폭이 넓어지
   const expected = totalStats(save).attack * .95 * skillDamageScale(10);
   assert(Math.abs(center.maxHp - center.hp - expected) < 1e-6);
   assert(Math.abs(edge.maxHp - edge.hp - expected) < 1e-6);
-});
-
-test('저격 일격은 빨간 조준 표시 뒤 단일 대상에게 강한 한 발을 쏜다', () => {
-  const save = freshSave('female', 'archer'); save.learned = ['snipe']; save.quickSlots = ['snipe', null, null];
-  const world = new FixedCombat(save); world.critRoll = () => 1;
-  const target = dummy(160), other = dummy(160, 70); world.enemies = [target, other];
-  world.action('snipe'); world.cooldown.attack = 999;
-  const mark = world.effects.find(effect => effect.kind === 'snipeMark');
-  const shot = world.effects.find(effect => effect.kind === 'shot');
-  assert(mark && shot && shot.variant === 'snipe' && shot.launch > 0);
-  assert.equal(mark.x, shot.tx); assert.equal(mark.y, shot.ty);
-  world.update(.2);
-  assert.equal(target.hp, target.maxHp);
-  world.update(.3);
-  assert(Math.abs(target.maxHp - target.hp - totalStats(save).attack * 6.5 * 1.8) < 1e-6);
-  assert.equal(other.hp, other.maxHp);
-  assert(world.effects.some(effect => effect.kind === 'hit' && effect.crit));
 });
 
 test('폭풍 연사는 한 발씩 발사하고 처치 뒤 남은 화살을 다음 적에게 보낸다', () => {
@@ -237,7 +196,7 @@ test('관통 사격은 사거리 끝까지 좁게 뻗어 최대 네 적을 차�
 });
 
 test('세 직업 대표 6종의 표시 반경이 판정 반경과 같다', () => {
-  for (const id of ['slash2', 'hell', 'arrowRain', 'pierceShot', 'manaBurst', 'frostNova']) {
+  for (const id of ['slash2', 'hell', 'arrowRain', 'pierceShot', 'meteorStrike', 'frostNova']) {
     const area = skillArea(id, 1);
     const visualRadius = area.kind === 'projectile' ? area.projectileRadius : area.radius;
     assert(visualRadius > 0, id);
@@ -252,18 +211,18 @@ test('세 직업 대표 6종의 표시 반경이 판정 반경과 같다', () =>
 });
 
 test('투사체 착탄 피드백은 실제 판정 반경을 전달하고 스킬 재시전으로 취급하지 않는다', async () => {
-  const save = freshSave();
-  save.job = 'archer'; save.learned = ['doubleShot']; save.quickSlots = ['doubleShot', null, null];
+  const save = freshSave('male', 'mage');
+  save.learned = ['fireBolt']; save.quickSlots = ['fireBolt', null, null];
   const world = new CombatEngine(save);
   world.enemies = [{ x: 70, y: 0, hp: 100000, maxHp: 100000, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 }];
-  world.action('doubleShot');
+  world.action('fireBolt');
   let impacts = [];
   for (let i = 0; i < 30 && impacts.length === 0; i++) {
     world.update(.05);
     impacts = world.effects.filter(effect => effect.kind === 'impactArea');
   }
   assert(impacts.length > 0);
-  assert(impacts.every(effect => effect.radius === skillArea('doubleShot', 1).projectileRadius));
+  assert(impacts.every(effect => effect.radius === skillArea('fireBolt', 1).projectileRadius));
   const { SkillFeedback } = await import('../src/ui/skillFeedback.ts');
   assert.equal(new SkillFeedback().collect(impacts).size, 0);
 });

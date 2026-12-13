@@ -18,18 +18,26 @@
 // 스킬 코드 사전 — 예전 `server/skill-ids.mjs`가 갖고 있던 목록을 이 파일로 옮겼다(파트 B, 2026-11-22:
 // 스킬북 폐지로 그 모듈은 삭제). 클라이언트 `src/game/skills.ts`의 id·이름과 같아야 하며
 // `tests/common-codes.test.mjs`가 33종을 센다.
-const warriorSkillIds = ['slash2', 'slam', 'warcry', 'power', 'destroy', 'hell', 'crushing', 'spin'];
-const archerSkillIds = ['doubleShot', 'multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'snipe', 'stormVolley', 'arrowRain'];
-const mageSkillIds = ['fireBolt', 'iceBolt', 'chainLightning', 'manaBurst', 'frostNova', 'arcaneShield', 'meteorStrike', 'arcaneOverlord'];
+const warriorSkillIds = ['slash2', 'slam', 'warcry', 'destroy', 'hell', 'crushing', 'spin'];
+const archerSkillIds = ['multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'stormVolley', 'arrowRain'];
+const mageSkillIds = ['fireBolt', 'chainLightning', 'frostNova', 'arcaneShield', 'meteorStrike', 'arcaneOverlord'];
+/**
+ * 2026-12-13 1차 스킬 정리로 **단종된 액티브 5종** — 코드는 지우지 않는다(규칙: 단종은 `DEPRECATED`).
+ * 새 세이브·화면에는 나오지 않고, 옛 데이터·로그가 이 코드를 계속 읽을 수 있게 사전에만 남긴다.
+ */
+const warriorRetiredSkillIds = ['power'];
+const archerRetiredSkillIds = ['doubleShot', 'snipe'];
+const mageRetiredSkillIds = ['iceBolt', 'manaBurst'];
+const retiredSkillIds = [...warriorRetiredSkillIds, ...archerRetiredSkillIds, ...mageRetiredSkillIds];
 const warriorPassiveIds = ['mastery', 'body', 'instinct'];
 const archerPassiveIds = ['bowMastery', 'swiftStep', 'hawkSight'];
 const magePassiveIds = ['staffMastery', 'manaCircuit', 'arcaneSense'];
 const activeSkillIds = [...warriorSkillIds, ...archerSkillIds, ...mageSkillIds];
 const skillBookIds = [...activeSkillIds, ...warriorPassiveIds, ...archerPassiveIds, ...magePassiveIds];
 /** 스킬 id → 직업(코드 사전의 `parentCode`). */
-const skillBookJobOf = code => warriorSkillIds.includes(code) || warriorPassiveIds.includes(code) ? 'warrior'
-  : archerSkillIds.includes(code) || archerPassiveIds.includes(code) ? 'archer'
-  : mageSkillIds.includes(code) || magePassiveIds.includes(code) ? 'mage' : undefined;
+const skillBookJobOf = code => warriorSkillIds.includes(code) || warriorPassiveIds.includes(code) || warriorRetiredSkillIds.includes(code) ? 'warrior'
+  : archerSkillIds.includes(code) || archerPassiveIds.includes(code) || archerRetiredSkillIds.includes(code) ? 'archer'
+  : mageSkillIds.includes(code) || magePassiveIds.includes(code) || mageRetiredSkillIds.includes(code) ? 'mage' : undefined;
 /** 스킬 이름 — 클라이언트 `skills`·`passives`의 `name`과 같다. */
 const skillNames = {
   slash2: '이단참', spin: '드래곤 트위스터', crushing: '딜레이 크러싱', slam: '와일드 스탬프',
@@ -56,7 +64,7 @@ export const COMMON_CODE_MAJORS = [
   { major: 'ITEM_STATE', name: '아이템 상태', description: '보유(LIVE)·퇴역(RETIRED)' },
   { major: 'RETIRE_REASON', name: '퇴역 사유', description: '소모·판매·만료·운영·합성·시즌' },
   { major: 'AFFIX_TYPE', name: '추가옵션', description: '장비 추가옵션 9종' },
-  { major: 'SKILL', name: '스킬', description: '스킬북 33종(액티브 24·패시브 9)' },
+  { major: 'SKILL', name: '스킬', description: '액티브 19·패시브 9·단종 5(2026-12-13 1차 정리)' },
   { major: 'SKILL_KIND', name: '스킬 종류', description: '액티브·패시브' },
   { major: 'CURRENCY', name: '재화', description: '금화·다이아·캐릭터 슬롯' },
   { major: 'CURRENCY_KIND', name: '현금 통화', description: '결제 통화(원화)' },
@@ -143,7 +151,9 @@ export const COMMON_CODES = {
   AFFIX_TYPE: Object.entries(AFFIX_NAMES).map(([code, name]) => ({ code, name })),
   SKILL: [
     ...activeSkillIds.map(code => ({ code, name: skillNames[code] ?? code, parentCode: skillBookJobOf(code), meta: { kind: 'ACTIVE' } })),
-    ...skillBookIds.filter(code => !activeSkillIds.includes(code)).map(code => ({ code, name: skillNames[code] ?? code, parentCode: skillBookJobOf(code), meta: { kind: 'PASSIVE' } }))
+    ...skillBookIds.filter(code => !activeSkillIds.includes(code)).map(code => ({ code, name: skillNames[code] ?? code, parentCode: skillBookJobOf(code), meta: { kind: 'PASSIVE' } })),
+    // 단종 5종 — 지우지 않고 DEPRECATED로 남긴다(옛 데이터·로그가 계속 읽을 수 있게).
+    ...retiredSkillIds.map(code => ({ code, name: skillNames[code] ?? code, parentCode: skillBookJobOf(code), status: 'DEPRECATED', meta: { kind: 'ACTIVE' } }))
   ],
   SKILL_KIND: [
     { code: 'ACTIVE', name: '액티브' },

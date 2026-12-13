@@ -15,16 +15,16 @@
  */
 
 import { random } from '../rng';
-import { chainLightningCount, dragonOrbitFactor, FIRE_BOLT_TOTAL_POWER, fireBoltCount, frostNovaStun, iceBoltProfile, jobOrDefault, manaBurstShield, skillDamageScale, skillDuration, skillRange, skills, slash2Hits, slash2SwingSeconds, SKILL_HIT_POWER, type Job, type SkillId } from '../skills';
+import { chainLightningCount, dragonOrbitFactor, FIRE_BOLT_TOTAL_POWER, fireBoltCount, frostNovaStun, jobOrDefault, skillDamageScale, skillDuration, skillRange, skills, slash2Hits, slash2SwingSeconds, SKILL_HIT_POWER, type Job, type SkillId } from '../skills';
 import { skillLevel, totalStats, type Save } from '../store';
 import { EXTRA_LIFESTEAL_HIT_CAP, EXTRA_LIFESTEAL_SECOND_CAP, EXTRA_REGEN_SECONDS, effectiveExtraOptions } from '../extraOptions';
 import type { Action, ArrowVariant, Coin, Drop, Effect, Enemy, HeroAfterimage } from '../battle/types';
 import { CRIT_CHANCE_CAP, ENEMY_ATTACK_RANGE, ENEMY_STOP_RANGE, ENEMY_STRIKE_SECONDS, WARRIOR_ATTACK_RANGE, archerAttackRange, archerStopRange, attackInterval, basicAttackPower, berserkAttackScale, berserkSpeedScale, critDamageScale, enemyHitDamage, enemyMoveSpeed, mageAttackRange, mageStopRange, swarmCount } from '../battle/formulas';
 import { aimPoint as aimPointTo, fireBoltSpots, nearestEnemy, targetsInArc, targetsInForwardBox } from '../battle/targeting';
-import { CHAIN_LIGHTNING_JUMP_RADIUS, ICE_BOLT_SHARD_LIFETIME, ICE_BOLT_SHARD_SPEED, METEOR_IMPACT_PROGRESS, WATER_CANNON_TICK_SECONDS, destroyTravelProgress, iceArrowSlow, insideWaterCannon, multiShotPattern, skillArea } from '../battle/skillAreas';
+import { CHAIN_LIGHTNING_JUMP_RADIUS, METEOR_IMPACT_PROGRESS, WATER_CANNON_TICK_SECONDS, destroyTravelProgress, iceArrowSlow, insideWaterCannon, multiShotPattern, skillArea } from '../battle/skillAreas';
 import { recordPlaySeconds } from '../progress';
 import { isPatchBuffActive } from '../patchBuff';
-import { clampArenaPoint, clampFieldPoint, clampKnockbackPoint } from './bounds';
+import { arenaLimits, clampArenaPoint, clampFieldPoint, clampKnockbackPoint, fieldSpawnLimits, type ArenaBox } from './bounds';
 
 /** 딜레이 크러싱 10연타(작업 212) — 붉은보석1식으로, 한 번에 한 타가 아니라 짧은 간격으로 10번 따로 판정한다. */
 export const crushHits = 10;
@@ -225,26 +225,15 @@ export class CombatEngine {
         const dx = enemy.x - p.x, dy = enemy.y - p.y, d = Math.hypot(dx, dy);
         if (d < area!.radius! && d > 0) {
           // 블러드 레이지의 밀어내기도 넉백과 같은 경계를 쓴다 — 아레나 밖으로 밀려나지 않는다(작업 264).
-          const bounded = clampKnockbackPoint(enemy, { x: enemy.x + dx / d * 40, y: enemy.y + dy / d * 40 });
+          const bounded = clampKnockbackPoint(enemy, { x: enemy.x + dx / d * 40, y: enemy.y + dy / d * 40 }, this.arenaBox());
           enemy.x = bounded.x; enemy.y = bounded.y;
         }
       }
-    } else if (kind === 'power') {
-      const point = target && Math.hypot(target.x - p.x, target.y - p.y) <= range
-        ? target : { x: p.x + Math.cos(p.facing) * range * .75, y: p.y + Math.sin(p.facing) * range * .75 };
-      this.effects.push({ x: point.x, y: point.y, kind: 'power', age: 0, duration: skillDuration(kind, level), angle: p.facing });
-      this.damage(area!.radius!, attack * SKILL_HIT_POWER.power * damageScale, p.facing, Math.PI, 24, 0, p, 1);
     } else if (kind === 'destroy') {
       this.effects.push({ x: p.x, y: p.y, kind: 'destroy', age: 0, duration: skillDuration(kind, level), angle: p.facing, power: attack * SKILL_HIT_POWER.destroy * damageScale, level, hitEnemies: new Set() });
     } else if (kind === 'hell') {
       this.effects.push({ x: p.x, y: p.y, kind: 'hell', age: 0, duration: skillDuration(kind, level), angle: p.facing, nextHit: .4, power: attack * .6 * damageScale, level });
       this.damage(area!.radius!, attack * SKILL_HIT_POWER.hell * damageScale, 0, area!.arc ?? Math.PI, 45, 1 + (level - 1) * .2);
-    } else if (kind === 'doubleShot') {
-      const aim = this.aimPoint(target, range);
-      const sideX = -Math.sin(p.facing) * 8, sideY = Math.cos(p.facing) * 8;
-      for (const side of [-1, 1]) this.shoot(aim.x, aim.y, attack * SKILL_HIT_POWER.doubleShot * damageScale,
-        { speed: 900, radius: area!.projectileRadius, arrow: 'normal', source: kind,
-          from: { x: p.x + sideX * side, y: p.y + sideY * side } });
     } else if (kind === 'multiShot') {
       const aim = this.aimPoint(target, range);
       const base = Math.atan2(aim.y - p.y, aim.x - p.x);
@@ -270,10 +259,6 @@ export class CombatEngine {
       p.berserk = skillDuration(kind, level);
       p.berserkLevel = level;
       this.effects.push({ x: p.x, y: p.y, kind: 'hawk', age: 0, duration: 1.2, angle: 0, level, source: kind });
-    } else if (kind === 'snipe') {
-      const aim = this.aimPoint(target, range);
-      this.effects.push({ x: aim.x, y: aim.y, kind: 'snipeMark', age: 0, duration: .42, angle: 0, source: kind });
-      this.shoot(aim.x, aim.y, attack * SKILL_HIT_POWER.snipe * damageScale, { speed: 1500, radius: area!.projectileRadius, knockback: 18, arrow: 'snipe', source: kind, launch: .32 });
     } else if (kind === 'stormVolley') {
       const volley: Effect = { x: p.x, y: p.y, kind: 'volleyCast', age: 0, duration: area!.duration,
         angle: p.facing, launch: .18, hits: 0, aim: target, power: attack * SKILL_HIT_POWER.stormVolley * damageScale,
@@ -295,15 +280,6 @@ export class CombatEngine {
           from: spot, launch: .18 + index * .1, size
         });
       });
-    } else if (kind === 'iceBolt') {
-      const aim = this.aimPoint(target, range);
-      const frost = iceBoltProfile(level);
-      const angle = Math.atan2(aim.y - p.y, aim.x - p.x);
-      this.effects.push({ x: p.x, y: p.y, fromX: p.x, fromY: p.y,
-        tx: p.x + Math.cos(angle) * range, ty: p.y + Math.sin(angle) * range,
-        kind: 'iceOrb', age: 0, duration: frost.orbDuration, angle, power: attack * frost.power,
-        radius: area!.projectileRadius, slow: frost.slowDuration, slowScale: frost.slowScale,
-        hits: 0, hitEnemies: new Set(), level, source: kind });
     } else if (kind === 'chainLightning' && target) {
       const count = chainLightningCount(level), power = attack * 1.25 * damageScale;
       this.damage(area!.projectileRadius!, power, 0, Math.PI, 8, 0, target, 1,
@@ -314,8 +290,6 @@ export class CombatEngine {
       this.effects.push({ x: target.x, y: target.y, kind: 'chainCast', age: 0, duration,
         angle: 0, nextHit: .14, power, radius: CHAIN_LIGHTNING_JUMP_RADIUS,
         hits: 1, targets: count, hitEnemies: new Set([target]), level, source: kind });
-    } else if (kind === 'manaBurst') {
-      this.effects.push({ x: p.x, y: p.y, kind: 'burst', age: 0, duration: area!.duration, angle: 0, nextHit: area!.duration * .5, radius: area!.radius, variant: 'arcane', level, source: kind });
     } else if (kind === 'frostNova') {
       // 판정은 노바 이펙트가 한 번만 낸다(발동 즉시 피해를 또 주면 두 번 들어간다).
       this.effects.push({ x: p.x, y: p.y, kind: 'nova', age: 0, duration: area!.duration, angle: 0, nextHit: .12, power: attack * SKILL_HIT_POWER.frostNova * damageScale, radius: area!.radius, slow: 2.2 + (level - 1) * .06, variant: 'frost', level, source: kind });
@@ -493,12 +467,33 @@ export class CombatEngine {
 
   /** 매 프레임 첫 단계 — 타이머·쿨다운·크러싱 잔상·추격 이동·자동 공격(원래 `update`의 앞부분). */
   /**
+   * 이 전투가 캐릭터·넉백에 쓰는 상자. 기본은 던전·방어전·월드보스의 `arenaLimits`(120×180)이고,
+   * 일반 필드만 자기 아레나(`fieldArenaLimits`, 520×900)로 바꾼다(`game/fieldProgress.ts`).
+   */
+  protected arenaBox(): ArenaBox {
+    return arenaLimits;
+  }
+
+  /** 적이 걸어 들어올 수 있는 바깥 테두리. 기본은 `fieldSpawnLimits` 그대로다. */
+  protected walkBox(): ArenaBox {
+    return fieldSpawnLimits;
+  }
+
+  /**
+   * 사거리 밖에서 걸어 들어오는 몹의 배속. 기본 1(종전 그대로)이고, 카메라가 캐릭터를 따라가는
+   * **넓은 필드**만 화면 밖에서 뜬 몹이 오래 걸어오지 않도록 올린다(`fieldProgress.ts`).
+   */
+  protected approachSpeedScale(_distance: number): number {
+    return 1;
+  }
+
+  /**
    * 캐릭터가 서는 자리의 경계. 기본은 필드 아레나(`clampArenaPoint`) 그대로이고, 무한 방어전만
    * 복도 전체를 오르내려야 하므로 자기 경계로 바꾼다(`game/dungeon/defenseBattle.ts`).
    * 값을 바꾸지 않으면 동작이 예전과 같다.
    */
   protected clampHeroPoint(x: number, y: number): { x: number; y: number } {
-    return clampArenaPoint(x, y);
+    return clampArenaPoint(x, y, this.arenaBox());
   }
 
   protected tickStart(dt: number): void {
@@ -592,13 +587,13 @@ export class CombatEngine {
       // 적은 공격 사거리(90) 안으로 들어오면 때리고, 서는 자리는 60까지다(작업 254) —
       // 종전에는 히어로 몸(27)까지 파고들어 여러 마리가 한 점에 겹쳐 섰다.
       enemy.moving = !stunned && d > ENEMY_STOP_RANGE;
-      if (enemy.moving && d > 0) { const step = enemyMoveSpeed(this.save.floor, enemy.boss) * (enemy.slow > 0 ? enemy.slowScale ?? .55 : 1) * dt; enemy.x += dx / d * step; enemy.y += dy / d * step; enemy.step += dt * Math.PI * (enemy.boss ? 3.25 : 4.25); }
+      if (enemy.moving && d > 0) { const step = enemyMoveSpeed(this.save.floor, enemy.boss) * (enemy.slow > 0 ? enemy.slowScale ?? .55 : 1) * this.approachSpeedScale(d) * dt; enemy.x += dx / d * step; enemy.y += dy / d * step; enemy.step += dt * Math.PI * (enemy.boss ? 3.25 : 4.25); }
       // 적은 아레나가 아니라 **필드 경계**로 먼저 자른다(작업 230) — 아레나로 자르면 멀리 스폰된 적이
       // 첫 프레임에 플레이어 코앞으로 순간이동해 버린다. 플레이어는 계속 아레나 안에 머문다.
       // 그 위에 **넉백은 아레나 경계 밖으로 밀어내지 않는다**(작업 264) — 걸어온 자리(`walk`)를 기준으로
       // 밀어, 안에 있던 몹은 경계 위에서 멈추고 아직 걸어 들어오는 중인 몹은 더 바깥으로 나가지 않는다.
-      const walk = clampFieldPoint(enemy.x, enemy.y);
-      const pushed = clampKnockbackPoint(walk, { x: walk.x + enemy.knockX * dt, y: walk.y + enemy.knockY * dt });
+      const walk = clampFieldPoint(enemy.x, enemy.y, this.walkBox());
+      const pushed = clampKnockbackPoint(walk, { x: walk.x + enemy.knockX * dt, y: walk.y + enemy.knockY * dt }, this.arenaBox());
       enemy.x = pushed.x; enemy.y = pushed.y;
       enemy.knockX *= Math.exp(-dt * 12); enemy.knockY *= Math.exp(-dt * 12);
       enemy.slow = Math.max(0, enemy.slow - dt);
@@ -687,7 +682,7 @@ export class CombatEngine {
           if (!effect.piercing) {
             this.damage(effect.radius ?? 40, effect.power ?? 0, effect.angle, Math.PI, 10,
               effect.variant === 'ice' ? 0 : effect.slow ?? 0, impact, effect.targets ?? 1,
-              undefined, undefined, undefined, effect.variant === 'snipe', effect.source === 'fireBolt' ? effect.aim : undefined);
+              undefined, undefined, undefined, false, effect.source === 'fireBolt' ? effect.aim : undefined);
             if (effect.variant === 'ice' && effect.source === 'iceArrow') {
               const radius = effect.radius ?? skillArea('iceArrow', 1).projectileRadius!;
               for (const enemy of this.enemies) if (Math.hypot(enemy.x - impact.x, enemy.y - impact.y) <= radius) {
@@ -698,55 +693,6 @@ export class CombatEngine {
             } else if (effect.source) this.effects.push({ ...impact, kind: 'impactArea', age: 0, duration: .18, angle: 0,
               radius: effect.radius, variant: effect.variant });
           }
-        }
-        continue;
-      }
-      if (effect.kind === 'iceOrb') {
-        const progress = Math.min(1, effect.age / effect.duration);
-        effect.x = (effect.fromX ?? effect.x) + ((effect.tx ?? effect.x) - (effect.fromX ?? effect.x)) * progress;
-        effect.y = (effect.fromY ?? effect.y) + ((effect.ty ?? effect.y) - (effect.fromY ?? effect.y)) * progress;
-        const count = iceBoltProfile(effect.level ?? 1).flakeCount;
-        while ((effect.hits ?? 0) < count) {
-          const index = effect.hits ?? 0;
-          const release = index < 6 ? 0 : (index - 5) / Math.max(1, count - 5) * effect.duration * .8;
-          if (effect.age < release) break;
-          const wave = Math.floor(index / 6);
-          const angle = effect.angle + index % 6 * Math.PI / 3 + wave * Math.PI / 9;
-          this.effects.push({ x: effect.x, y: effect.y, kind: 'iceShard', age: 0,
-            duration: ICE_BOLT_SHARD_LIFETIME, angle, power: (effect.power ?? 0) * .15,
-            slow: effect.slow, slowScale: effect.slowScale, hitEnemies: effect.hitEnemies,
-            level: effect.level, source: 'iceBolt' });
-          effect.hits = index + 1;
-        }
-        const radius = effect.radius ?? 52;
-        for (const enemy of this.enemies) if (enemy.hp > 0 && Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= radius) {
-          enemy.slow = Math.max(enemy.slow, effect.slow ?? 0);
-          enemy.slowScale = Math.min(enemy.slowScale ?? 1, effect.slowScale ?? .6);
-        }
-        const hit = !effect.fired && nearestEnemy(effect, this.enemies.filter(enemy => enemy.hp > 0
-          && Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= 28));
-        if (hit) {
-          this.damage(28, effect.power ?? 0, effect.angle, Math.PI, 8, 0, effect, 1,
-            undefined, undefined, undefined, false, hit);
-          effect.fired = true;
-        }
-        continue;
-      }
-      if (effect.kind === 'iceShard') {
-        const from = { x: effect.x, y: effect.y };
-        effect.x += Math.cos(effect.angle) * ICE_BOLT_SHARD_SPEED * dt;
-        effect.y += Math.sin(effect.angle) * ICE_BOLT_SHARD_SPEED * dt;
-        const segment = Math.hypot(effect.x - from.x, effect.y - from.y);
-        const hit = targetsInForwardBox(from, segment, 13, effect.angle,
-          this.enemies.filter(enemy => enemy.hp > 0 && !effect.hitEnemies?.has(enemy)))
-          .sort((a, b) => a.dist - b.dist)[0]?.enemy;
-        if (hit) {
-          effect.hitEnemies?.add(hit);
-          hit.slow = Math.max(hit.slow, effect.slow ?? 0);
-          hit.slowScale = Math.min(hit.slowScale ?? 1, effect.slowScale ?? .6);
-          this.damage(16, effect.power ?? 0, effect.angle, Math.PI, 3, 0, hit, 1,
-            undefined, undefined, undefined, false, hit);
-          effect.age = effect.duration;
         }
         continue;
       }
@@ -790,10 +736,6 @@ export class CombatEngine {
         effect.x = effect.aim.x; effect.y = effect.aim.y;
       }
       if (effect.kind === 'ward') { effect.x = this.player.x; effect.y = this.player.y; }
-      if (effect.kind === 'manaShield') {
-        effect.x = this.player.x; effect.y = this.player.y;
-        if (this.player.shield <= 0) effect.age = effect.duration;
-      }
       if (effect.kind === 'nova' && effect.source === 'frostNova') {
         effect.x = this.player.x; effect.y = this.player.y;
       }
@@ -827,13 +769,7 @@ export class CombatEngine {
         if (effect.kind === 'slam') { const area = skillArea('slam', level); this.damage(area.radius!, effect.power ?? 0, 0, Math.PI, 12, 2 + (level - 1) * .3, effect); }
         if (effect.kind === 'hell') { const area = skillArea('hell', level); this.damage(area.radius!, effect.power ?? 0, 0, area.arc ?? Math.PI, 14, 1 + (level - 1) * .2, effect); }
         if (effect.kind === 'rain') this.damage(skillArea('arrowRain', level).radius!, effect.power ?? 0, 0, Math.PI, 6, .9, effect);
-        if (effect.kind === 'burst' && effect.source === 'manaBurst') {
-          const p = this.player;
-          p.shield += manaBurstShield(totalStats(this.save).attack, level);
-          p.shieldDuration = 5;
-          this.effects.push({ x: p.x, y: p.y, kind: 'manaShield', age: 0,
-            duration: p.shieldDuration, angle: 0, level, source: 'manaBurst' });
-        } else if (effect.kind === 'burst') this.damage(effect.radius ?? skillArea('meteorStrike', level).radius!, effect.power ?? 0, 0, Math.PI, 16, effect.slow ?? 0, effect);
+        if (effect.kind === 'burst') this.damage(effect.radius ?? skillArea('meteorStrike', level).radius!, effect.power ?? 0, 0, Math.PI, 16, effect.slow ?? 0, effect);
         if (effect.kind === 'nova' && effect.source === 'frostNova') {
           const radius = effect.radius ?? skillArea('frostNova', level).radius!;
           const affected = this.enemies.filter(enemy => enemy.hp > 0 && Math.hypot(enemy.x - effect.x, enemy.y - effect.y) <= radius);

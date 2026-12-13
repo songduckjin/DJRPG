@@ -548,10 +548,10 @@ test('평타 두 방이면 이전 광역 평타 두 방보다 한 대상에게 �
   assert(total > attack * 2, '같은 시간에 이전보다 1.6배 무겁다');
 });
 
-test('몹이 30마리까지 쌓이면 한 층 내려가고, 1층에서는 내려가지 않고 상한만 지킨다(작업 222, 사용자 요청 `#5827`)', async () => {
+test('몹이 상한(48마리)까지 쌓이면 한 층 내려가고, 1층에서는 내려가지 않고 상한만 지킨다(작업 222, 사용자 요청 `#5827`)', async () => {
   const { MOB_CAP, MOB_CAP_GRACE_SECONDS, targetAliveCount } = await import('../src/game/world.ts');
   const { rollItem } = await import('../src/game/items.ts');
-  assert.equal(MOB_CAP, 30, '필드 몹 상한 30');
+  assert.equal(MOB_CAP, 48, '필드 몹 상한 48(넓은 필드 — 목표 16~24 바로 위)');
   const mob = i => ({ x: 300 - i, y: 0, hp: 999, maxHp: 999, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 });
   // ① 최고 도달 층에서 30마리 → 한 층 내려가고 필드가 정리된다. 바닥 드랍은 잃지 않는다.
   const save = freshSave(); save.tutorial = 1; save.autoClimb = true;
@@ -586,8 +586,8 @@ test('몹이 30마리까지 쌓이면 한 층 내려가고, 1층에서는 내려
   low.spawnTimer = 0;
   low.tickSpawn(MOB_CAP_GRACE_SECONDS + 1);
   assert.equal(bottom.floor, 1, '1층 유지');
-  assert.equal(low.enemies.length, MOB_CAP, '31마리로 늘지 않는다');
-  // ③ 목표 생존 수(1~5층 3)를 넘게 서 있으면 리필하지 않는다 — 상한(30)은 안전망일 뿐이다.
+  assert.equal(low.enemies.length, MOB_CAP, '상한을 넘지 않는다');
+  // ③ 목표 생존 수(1~5층 16)를 넘게 서 있으면 리필하지 않는다 — 상한(48)은 안전망일 뿐이다.
   const field = freshSave(); field.tutorial = 1; field.floor = 3; field.maxFloor = 3;
   const hunt = new World(field);
   hunt.enemies = Array.from({ length: MOB_CAP - 2 }, (_, i) => mob(i));
@@ -595,10 +595,10 @@ test('몹이 30마리까지 쌓이면 한 층 내려가고, 1층에서는 내려
   hunt.tickSpawn(.05);
   assert.equal(hunt.enemies.length, MOB_CAP - 2, '목표 생존 수를 넘으면 더 부르지 않는다');
   assert.equal(field.floor, 3, '상한 아래에서는 내려가지 않는다');
-  assert.equal(targetAliveCount(3), 3);
+  assert.equal(targetAliveCount(3), 16);
   const refill = new World(freshSave());
   refill.enemies = [];
   refill.spawnTimer = .01;
   refill.tickSpawn(.05);
-  assert.equal(refill.enemies.length, 1, '목표(3)까지 리필 간격마다 1마리씩 채운다');
+  assert.equal(refill.enemies.length, 3, '목표(16)까지 리필 간격마다 3마리씩 채운다');
 });

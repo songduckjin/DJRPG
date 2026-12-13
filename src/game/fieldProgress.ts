@@ -24,13 +24,20 @@ import { itemDisplayName, itemDropChance, isEquipment, rollItem, starterArmorIte
 import { rollStatBookDrop } from './statBooks';
 import { ELITE_HP_SCALE, ELITE_KILL_INTERVAL, MOB_CAP, MOB_CAP_GRACE_SECONDS, enemyMaxHp, spawnRefillSeconds, spawnsPerRefill, targetAliveCount } from './battle/formulas';
 import { fieldSpawnBand, spawnArenaEnemy } from './arena';
-import { clampArenaPoint } from './combat/bounds';
+import { clampFieldArenaPoint, clampFieldPoint, fieldArenaLimits, fieldSpawnLimits, type ArenaBox } from './combat/bounds';
 import { LOOT_ABSORB_SECONDS, LOOT_REST_SECONDS } from './loot';
 import { autoSalvageBlock, autoSalvageRecovered, sweepBagOnFull } from './inventory';
 import { random } from './rng';
 import type { Action, Enemy } from './battle/types';
 import { CombatEngine, cooldowns, reviveSeconds } from './combat/engine';
 import { bossName as floorBossName, eliteName as floorEliteName, withJosa as josa } from './floorTheme';
+
+/** 사거리 밖에서 걸어오는 몹을 빠르게 하는 경계(월드) — 이보다 멀면 배속이 붙는다. */
+export const FIELD_APPROACH_RADIUS = 420;
+/** 그 배속 — 화면 밖(세로 800 안팎)에서 2.5~4초에 걸어 들어온다. 사거리 안에 들면 종전 속도다. */
+export const FIELD_APPROACH_SPEED_SCALE = 3.2;
+/** 층 보스가 뜨는 거리 — 화면 안쪽 가까이라 걸어오는 시간이 짧다(방치 정산의 `BOSS_APPROACH_SECONDS`와 같은 결). */
+export const FIELD_BOSS_SPAWN_DISTANCE = 210;
 
 /**
  * 입문 지원으로 지금 줄 방어구 칸(밸런스 v2 온보딩) — 1~2층에서 두 번째·세 번째 처치마다
@@ -44,6 +51,26 @@ function starterGearSlot(save: Save): 'helmet' | 'armor' | undefined {
 }
 
 export class FieldProgress extends CombatEngine {
+  /**
+   * 넓은 필드의 경계(2026-12-13 `넓은 맵·다수 젠`) — 캐릭터·넉백은 `fieldArenaLimits`(520×900),
+   * 몹이 걸어 들어오는 테두리는 `fieldSpawnLimits`(1040×1800)다. 던전·방어전·월드보스는 부모의
+   * 기본값(`arenaLimits`)을 그대로 쓰므로 이 개편에 영향받지 않는다.
+   */
+  protected override arenaBox(): ArenaBox {
+    return fieldArenaLimits;
+  }
+  protected override walkBox(): ArenaBox {
+    return fieldSpawnLimits;
+  }
+  /**
+   * 화면 밖에서 뜬 몹은 걸어오는 동안만 3.2배 빠르다 — 카메라가 캐릭터를 따라가는 넓은 필드에서
+   * 몹이 화면 밖 700(월드)에서 14초씩 걸어오면 몰이 사냥이 끓지 않는다. 사거리(90~330) 안에
+   * 들어온 뒤에는 종전 속도 그대로라 전투·밸런스는 바뀌지 않는다.
+   */
+  protected override approachSpeedScale(distance: number): number {
+    return distance > FIELD_APPROACH_RADIUS ? FIELD_APPROACH_SPEED_SCALE : 1;
+  }
+
   /** 다음 몹이 뜨기까지 남은 시간. */
   spawnTimer = 0;
   bossPending = false;
@@ -102,7 +129,7 @@ export class FieldProgress extends CombatEngine {
     // 이제 `save.bossRetryFloor`(= 진 층, 최고 도달 층과 같을 때만 의미)에서 되살린다.
     this.bossRetryAvailable = save.bossRetryFloor === save.maxFloor && save.maxFloor < MAX_FLOOR;
     const hp = enemyMaxHp(save.floor, false);
-    const start = clampArenaPoint(145, -45);
+    const start = clampFieldArenaPoint(145, -45);
     this.enemies.push({ x: start.x, y: start.y, hp, maxHp: hp, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 });
   }
 
@@ -128,7 +155,7 @@ export class FieldProgress extends CombatEngine {
     this.reviveTimer = 0; this.reviveLostGold = 0; this.reviveProgressReset = false;
     this.swing = 1; this.chaseTarget = undefined; this.pursuing = false;
     const hp = enemyMaxHp(this.save.floor, false);
-    const start = clampArenaPoint(145, -45);
+    const start = clampFieldArenaPoint(145, -45);
     this.enemies.push({ x: start.x, y: start.y, hp, maxHp: hp, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 });
   }
 
@@ -156,7 +183,7 @@ export class FieldProgress extends CombatEngine {
     this.crowdClock = 0; this.strikeQuota = 0;
     this.swing = 1; this.chaseTarget = undefined; this.pursuing = false;
     const hp = enemyMaxHp(this.save.floor, false);
-    const start = clampArenaPoint(145, -45);
+    const start = clampFieldArenaPoint(145, -45);
     this.enemies.push({ x: start.x, y: start.y, hp, maxHp: hp, boss: false, hit: 0, step: 0, moving: false, knockX: 0, knockY: 0, slow: 0 });
   }
 
@@ -236,10 +263,10 @@ export class FieldProgress extends CombatEngine {
     const heaps = enemy.boss ? bossGoldPiles(gold) : [gold];
     heaps.forEach((amount, index) => {
       const spot = enemy.boss ? bossGoldSpot(enemy.x, enemy.y, index) : enemy;
-      const point = enemy.boss ? clampArenaPoint(spot.x, spot.y) : spot;
+      const point = enemy.boss ? clampFieldArenaPoint(spot.x, spot.y) : spot;
       // A boss's heaps burst out of the body: each remembers where it was thrown from, so the field
       // can fly it there on its own parabola (작업 196).
-      const from = enemy.boss ? clampArenaPoint(enemy.x, enemy.y) : undefined;
+      const from = enemy.boss ? clampFieldArenaPoint(enemy.x, enemy.y) : undefined;
       this.coins.push({ x: point.x, y: point.y, age: 0, gold: amount, from });
     });
     // 경험치(작업 207, 사용자 확정): 일반 `9 + 층`, 정예 2배, 보스 6배 — 1층 10/20/60 · 20층 29/58/174.
@@ -388,7 +415,7 @@ export class FieldProgress extends CombatEngine {
   }
 
 
-  /** 필드 단계 — 목표 생존 수 젠·30마리 유예 강등(밸런스 v2). */
+  /** 필드 단계 — 목표 생존 수 젠·상한(48) 유예 강등. */
   protected tickSpawn(dt: number): void {
     this.spawnTimer -= dt;
     // 보스전(보스 예약·보스 생존) 중에는 **일반 몹을 부르지 않는다**(작업 212 `#5017`).
@@ -402,7 +429,7 @@ export class FieldProgress extends CombatEngine {
         // 보스전 중에는 빈 타이머만 돌리고 아무도 부르지 않는다(정예 예약도 미룬다).
         this.spawnTimer = .4;
       } else {
-        // 목표 생존 수(1~5층 3 · 6~15층 5 · 16층+ 7)를 리필 간격마다 1~2마리로 채운다.
+        // 목표 생존 수(1~5층 16 · 6~15층 20 · 16층+ 24)를 리필 간격마다 3마리씩 채운다.
         this.spawnTimer = spawnRefillSeconds(this.save.floor);
         const room = Math.min(targetAliveCount(this.save.floor) - this.enemies.length, MOB_CAP - this.enemies.length);
         const count = Math.max(0, Math.min(room, spawnsPerRefill(this.save.floor)));
@@ -413,7 +440,7 @@ export class FieldProgress extends CombatEngine {
         }
       }
     }
-    // 몹이 상한(30마리)에 닿은 채로 **10초**를 넘기면 한 층 내려간다(밸런스 v2 — 한 번의 몰림으로 층이 깎이지 않게).
+    // 몹이 상한(48마리)에 닿은 채로 **10초**를 넘기면 한 층 내려간다(한 번의 몰림으로 층이 깎이지 않게).
     // 목표 생존 수 아래에서는 좀처럼 닿지 않는 안전망이고, 1층에는 더 내려갈 층이 없어 상한만 지킨다.
     if (this.enemies.length >= MOB_CAP) {
       this.crowdClock += dt;
@@ -434,7 +461,12 @@ export class FieldProgress extends CombatEngine {
   /** 몹 한 마리를 필드 외곽에 세운다 — 보스는 체력·쿨다운을 채우고 남은 몹을 정리한다(작업 212·223). */
   private spawnMob(boss: boolean, elite: boolean): void {
     const p = this.player;
-    const spawn = spawnArenaEnemy(p, random() * Math.PI * 2, fieldSpawnBand.near + random() * (fieldSpawnBand.far - fieldSpawnBand.near));
+    // 일반 몹은 **화면 바로 밖**에서 뜨고(넓은 필드), 층 보스만 화면 안쪽 가까이에서 걸어 들어온다 —
+    // 보스가 화면 밖 700에서 오면 소환 문구를 띄우고도 10초 넘게 비어 보인다.
+    const angle = random() * Math.PI * 2;
+    const spawn = boss
+      ? clampFieldPoint(p.x + Math.cos(angle) * (FIELD_BOSS_SPAWN_DISTANCE + random() * 70), p.y + Math.sin(angle) * (FIELD_BOSS_SPAWN_DISTANCE + random() * 70))
+      : spawnArenaEnemy(p, angle, fieldSpawnBand.near + random() * (fieldSpawnBand.far - fieldSpawnBand.near));
     const hp = enemyMaxHp(this.save.floor, boss) * (elite ? ELITE_HP_SCALE : 1);
     // 걷기 위상(`step`)은 스폰에서 한 번만 뽑고, 같은 값을 21~40층 몹 계보 씨앗으로도 쓴다 — 난수를 더 쓰지 않는다.
     const step = random() * Math.PI * 2;

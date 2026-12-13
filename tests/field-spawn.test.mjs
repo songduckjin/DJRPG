@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './ts-loader.mjs';
-const { arenaLimits, fieldSpawnLimits, fieldSpawnMinDistance, fieldSpawnBand, clampArenaPoint, clampFieldPoint, spawnArenaEnemy } = await import('../src/game/arena.ts');
+const { arenaLimits, fieldArenaLimits, fieldSpawnLimits, fieldSpawnMinDistance, fieldSpawnBand, clampArenaPoint, clampFieldArenaPoint, clampFieldPoint, spawnArenaEnemy, setFieldViewport } = await import('../src/game/arena.ts');
 const { freshSave } = await import('../src/game/store.ts');
 const { World, enemyMoveSpeed } = await import('../src/game/world.ts');
 
 const insideField = point => Math.abs(point.x - point.y) <= fieldSpawnLimits.horizontal + 1e-8 && Math.abs(point.x + point.y) <= fieldSpawnLimits.vertical + 1e-8;
 const insideArena = point => Math.abs(point.x - point.y) <= arenaLimits.horizontal + 1e-8 && Math.abs(point.x + point.y) <= arenaLimits.vertical + 1e-8;
+const insideFieldArena = point => Math.abs(point.x - point.y) <= fieldArenaLimits.horizontal + 1e-8 && Math.abs(point.x + point.y) <= fieldArenaLimits.vertical + 1e-8;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// 아레나 네 모서리(`|h|=120`·`|v|=180`)와 가운데 — 플레이어가 설 수 있는 극단값이다.
-const arenaPlayers = [{ x: 0, y: 0 }, { x: 150, y: 30 }, { x: 30, y: 150 }, { x: -30, y: -150 }, { x: -150, y: -30 }];
+// 넓은 필드 아레나(520×900)의 모서리와 가운데 — 플레이어가 설 수 있는 극단값이다(2026-12-13).
+const arenaPlayers = [{ x: 0, y: 0 }, { x: 400, y: 100 }, { x: 100, y: 400 }, { x: -100, y: -400 }, { x: -400, y: -100 }];
 
 // 작업 230, 사용자 요청 "몹들이 필드 멀리서 뜨도록 랜덤하게 뜨게좀 해줘".
 test('field monsters spawn on the wide field edge, never next to the hero', () => {
@@ -22,10 +23,14 @@ test('field monsters spawn on the wide field edge, never next to the hero', () =
       }
     }
   }
-  // 가운데 서 있는 플레이어(가장 흔한 경우)에게는 아레나 밖에서 뜬다.
+  // 가운데 서 있는 플레이어(가장 흔한 경우)에게는 **화면 밖**에서 뜬다 — 넓은 필드 아레나는 화면보다 커서
+  // "아레나 밖"이 아니라 "지금 보이는 화면 밖"이 스폰 기준이다(2026-12-13).
   for (let step = 0; step < 36; step++) {
     const spawn = spawnArenaEnemy({ x: 0, y: 0 }, step * Math.PI / 18);
-    assert(!insideArena(spawn), '아레나 안 코앞이 아니라 필드에서');
+    assert(!insideArena(spawn), '던전 아레나(120×180) 안 코앞이 아니다');
+    // 화면(540×914 기본 뷰포트) 밖에서 뜬다 — 플레이어가 보는 화면에는 걸어 들어온다.
+    const sx = Math.abs(spawn.x - spawn.y) * .86, sy = Math.abs(spawn.x + spawn.y) * .43;
+    assert(sx > 270 || sy > 457, `화면 밖 스폰 (${sx.toFixed(0)}, ${sy.toFixed(0)})`);
   }
 });
 
@@ -57,7 +62,11 @@ test('a hero pushed into a corner still gets its monster from the far side of th
 });
 
 test('the arena and the wider field keep their own boundaries (dungeon stays on the arena)', () => {
-  assert.deepEqual({ ...arenaLimits }, { horizontal: 120, vertical: 180 }, '던전과 공유하는 아레나 계약은 그대로');
+  assert.deepEqual({ ...arenaLimits }, { horizontal: 120, vertical: 180 }, '던전·방어전·월드보스의 아레나 계약은 그대로');
+  assert.deepEqual({ ...fieldArenaLimits }, { horizontal: 520, vertical: 900 }, '일반 필드 아레나(종전의 4~5배)');
+  const heroField = clampFieldArenaPoint(600, 0);
+  assert(Math.abs(heroField.x - heroField.y) <= fieldArenaLimits.horizontal + 1e-8);
+  assert(Math.abs(heroField.x - heroField.y) > arenaLimits.horizontal, '필드 아레나가 더 넓다');
   assert.deepEqual(clampArenaPoint(400, -120), clampArenaPoint(400, -120));
   const hero = clampArenaPoint(600, 0);
   assert(Math.abs(hero.x - hero.y) <= arenaLimits.horizontal + 1e-8);
@@ -72,17 +81,17 @@ test('a monster spawned at the field edge walks in — no teleport into the aren
   world.enemies = [];
   world.spawnTimer = 0;
   world.update(1 / 60);
-  assert.equal(world.enemies.length, 1, '한 마리 스폰');
+  assert.equal(world.enemies.length, 3, '한 번에 세 마리 스폰(넓은 필드 목표 16~24)');
   const enemy = world.enemies[0];
   const hero = world.player;
   let previous = distance(enemy, hero);
   assert(previous >= fieldSpawnMinDistance - 1, `멀리서 뜬다 (${previous.toFixed(1)})`);
-  assert(!insideArena(enemy), '아레나 밖 필드에서 시작한다');
-  // 플레이어(125)와 적(층 속도)이 함께 다가가는 것보다 더 많이 움직이면 순간이동이다.
-  const step = 125 + enemyMoveSpeed(world.save.floor, false);
+  assert(!insideFieldArena(enemy) || Math.hypot(enemy.x - hero.x, enemy.y - hero.y) >= fieldSpawnMinDistance - 1, '멀리서 시작한다');
+  // 플레이어(125)와 적(걸어오는 배속 3.2× 층 속도)이 함께 다가가는 것보다 더 많이 움직이면 순간이동이다.
+  const step = 125 + enemyMoveSpeed(world.save.floor, false) * 3.2;
   world.spawnTimer = 999; // 이 테스트는 방금 뜬 한 마리의 이동만 본다
   let closest = previous;
-  for (let frame = 0; frame < 240; frame++) {
+  for (let frame = 0; frame < 900; frame++) {
     world.player.hp = 100000;
     world.update(1 / 60);
     const now = distance(enemy, world.player);
@@ -91,6 +100,6 @@ test('a monster spawned at the field edge walks in — no teleport into the aren
     closest = Math.min(closest, now);
   }
   assert(closest < 90, '결국 사거리 안까지 걸어 들어온다');
-  assert(Math.abs(world.player.x - world.player.y) <= arenaLimits.horizontal + 1e-8, '플레이어는 아레나를 벗어나지 않는다');
-  assert(Math.abs(world.player.x + world.player.y) <= arenaLimits.vertical + 1e-8);
+  assert(Math.abs(world.player.x - world.player.y) <= fieldArenaLimits.horizontal + 1e-8, '플레이어는 필드 아레나를 벗어나지 않는다');
+  assert(Math.abs(world.player.x + world.player.y) <= fieldArenaLimits.vertical + 1e-8);
 });

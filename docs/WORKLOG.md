@@ -3,6 +3,20 @@
 > 최근 작업·PR·배포 기록만 둔다(최근 20건). 더 이전 기록은 `docs/archive/2026-11/WORKLOG-history.md`.
 > 새 기록은 맨 위에 `## YYYY-MM-DD · <담당> 작업 <번호> — <제목>` 형식으로 추가하고, 오래된 항목은 아카이브로 옮긴다.
 
+## 2026-12-13 · 넓은 필드(카메라 추적·줌아웃·다수 젠) + 1차 스킬 정리 — PR 대기
+
+- **요청**: 덕진 님 — ① 일반 필드가 좁고 몹이 적다(참조: 모바일 MMO 다수 젠 캡처 `attachments/2026-12-13/IMG_1195-…jpg`, 확정 시안 `downloads/djrpg-wide-field-mockup.png`) ② 넓은 맵·카메라 추적·줌아웃·몹 다수 젠 ③ 2차 전직을 새 스킬로 낼 예정이라 **1차 스킬 정리(안 쓰는 5종 삭제)**.
+- **넓은 필드**(`feat/wide-field-and-skill-cleanup`):
+  - 경계 분리 — `combat/bounds.ts`에 `fieldArenaLimits`(520×900)·`clampFieldArenaPoint` 신설, 스폰 테두리는 1040×1800. **던전·무한 방어전·월드보스의 `arenaLimits`(120×180)는 값·기본 인자 그대로**이고, `CombatEngine`은 `arenaBox()`·`walkBox()` 훅으로 필드만 자기 상자를 쓴다(`FieldProgress`가 오버라이드).
+  - 카메라 — `GameView.fieldView=true`(메인 필드 하나)만 `camera`가 캐릭터를 따라가고 모든 투영이 `projectArenaPoint(x-cam.x, y-cam.y, …)`다. 던전·방어전·월드보스 뷰는 카메라 (0,0)이라 화면이 종전과 완전히 같다.
+  - 줌아웃 — 액터만 0.72배(`FIELD_ART_SCALE`·`fieldArtScale(view)`): 캐릭터·몹·드랍. 지형·이펙트·데미지 숫자·체력바는 그대로(가독성).
+  - 배경 — 그려진 황무지·성 그림을 **월드에 고정**(`placeFieldScene`이 카메라를 받는다)하고, 그림 밖은 바닥 타일(TilingSprite, 같은 이동량)이 이어 받아 검은 여백이 없다. 성 안은 타일을 구역 어둠으로 물들인다.
+  - 다수 젠 — `targetAliveCount` 16/20/24(1~5·6~15·16+), `spawnsPerRefill` 3, `spawnRefillSeconds` 1.04→0.66초(초당 젠 2.9~4.5 — 서버 처치 상한 6/s 아래), `MOB_CAP` 48. 몹은 **지금 보이는 화면 바로 밖**에서 떠서(`spawnArenaEnemy`+`setFieldViewport`) 걸어 들어오는 동안만 3.2배속이다(사거리 안은 종전 속도 — 전투·밸런스 불변).
+- **1차 스킬 정리**: 전사 `power`, 궁수 `doubleShot`·`snipe`, 마법사 `iceBolt`·`manaBurst` 삭제 → 액티브 19종(전사 7·궁수 6·마법사 6)+패시브 9. 엔진 분기·연출(파워 스트라이크·더블 샷·저격 조준·아이스 오브/고드름·마력 폭발 실드)·`skillAreas`·`ArrowVariant('snipe')`·HUD 이름·아이콘 프레임·추천 장착 표를 함께 걷어냈다. 스킬 트리는 줄마다 **액티브 2 + 패시브 1**로 일반화해 전사 4줄·궁수·마법사 3줄(마지막 줄 액티브가 궁극). 세이브는 `parseSave`가 없어진 id를 걸러 내고 **그 랭크만큼 SP를 환급**한다(`retiredRanks`). 서버 코드 사전은 단종 5종을 `DEPRECATED`로 남긴다(코드 삭제 금지 규칙). 새 캐릭터 첫 스킬은 궁수 `multiShot`으로 바뀌었다(`save-seed.mjs`).
+- **검증**: `tsc --noEmit` 통과 · `vite build` 통과 · `node --test tests/*.test.mjs` **1,785건 중 1,778 통과** — 실패 7건은 `origin/main` 기준선과 동명(`bag-mail-cap` 2·`blood-rage-aura`·`characters`·`common-codes`(아르카나 오버로드 이름 불일치)·`hawk-eye-wind`, 신규 실패 0). 스냅샷 표(`progress-parity`)·젠 수치 테스트는 다수 젠에 맞춰 갱신(사유 주석).
+- **실화면(390×844, 로컬 `dist` + 검수 서버)**: 필드에 몹 12~16마리·데미지 숫자·엘리트 오라·드랍 코인 정상, 화면 가장자리 검은 여백 0, 스킬 창은 궁수 3줄 9노드·전사 4줄 10노드로 표시되고 옛 세이브(더블 샷 3·저격 1)의 SP 4pt가 환급됐다(64pt). 캡처 `downloads/djrpg-wide-field-live-verify.png`·`downloads/djrpg-skills-cleaned-verify.png`.
+- **남긴 것**: ① 12시간 방치 정산이 젠 비례(1.53배)로 늘어난다 — 처치 49,515 → 76,081, 금화 346,605 → 580,007(스냅샷 갱신). 밸런스를 더 조일지는 덕진 님 결정. ② 21~40층 성 안 그림은 월드 고정이라 그림 밖에서 어두운 타일이 보인다(전용 타일 아트는 후속). ③ 실기기(iOS) 확인은 덕진 님 몫.
+
 ## 2026-12-01 · 운영 배포 — 전투력 랭킹 기존 정식 계정 캐릭터 1회 백필(#417)
 
 - **제보**: 덕진 님 "전투력 랭킹에 나만 뜨고 다른 캐릭터들은 안 나온다 — 나와줘야지 전부".

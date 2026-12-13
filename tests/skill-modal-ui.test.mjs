@@ -5,7 +5,7 @@ import { modalStyles } from './helpers/modal-styles.mjs';
 import { element, query, walk, byClass, one, textOf, withClasses } from './helpers/dom.mjs';
 const { freshSave } = await import('../src/game/store.ts');
 const { skillOrderFor, passiveOrderFor, skills, passives } = await import('../src/game/skills.ts');
-const { skillTreeFor, skillValueRows, TIER_GATE } = await import('../src/game/skillTree.ts');
+const { skillTreeFor, skillValueRows, TIER_GATE, tierCountFor, tierGate } = await import('../src/game/skillTree.ts');
 const { spLedger } = await import('../src/game/skillPoints.ts');
 const { renderSkills } = await import('../src/ui/modals/skillModal.ts');
 const { resolveSkillSelection } = await import('../src/ui/skillTreeView.ts');
@@ -81,23 +81,25 @@ test('트리를 끝까지 내린 뒤 노드를 골라도 스크롤 위치가 위
   } finally { delete globalThis.document; }
 });
 
-test('트리는 티어 4줄(3-3-3-2)과 노드 11개를 그리고, 연결선은 뒤에 깔린다', () => {
+test('트리는 직업별 줄(전사 4·궁수·마법사 3)과 노드를 그리고, 연결선은 뒤에 깔린다', () => {
   globalThis.document = { createElement: tag => element(tag) };
   try {
     for (const job of ['warrior', 'archer', 'mage']) {
       const ui = uiFixture(job), tree = ui.render().children[1];
       const tiers = byClass(tree, 'skill-tier');
-      assert.equal(tiers.length, 4, `${job}: 네 티어`);
-      assert.deepEqual(tiers.map(tier => tier.dataset.tier), ['1', '2', '3', '4']);
-      assert.deepEqual(tiers.map(tier => byClass(tier, 'skill-node').length), [3, 3, 3, 2]);
-      assert.equal(byClass(tree, 'skill-node').length, 11);
-      assert.deepEqual(textOf(tree, 'skill-tier-name'), ['TIER 1', 'TIER 2', 'TIER 3', 'TIER 4']);
-      assert.deepEqual(textOf(tree, 'skill-tier-count'), ['0/3', '0/3', '0/3', '0/2'], '아직 아무것도 습득하지 않았다');
+      // 줄 수는 직업마다 다르다 — 전사 4줄(액티브 7), 궁수·마법사 3줄(액티브 6).
+      const rows = tierCountFor(job);
+      assert.equal(tiers.length, rows, `${job}: ${rows}줄`);
+      assert.deepEqual(tiers.map(tier => tier.dataset.tier), Array.from({ length: rows }, (_, index) => String(index + 1)));
+      assert.deepEqual(tiers.map(tier => byClass(tier, 'skill-node').length), job === 'warrior' ? [3, 3, 3, 1] : [3, 3, 3]);
+      assert.equal(byClass(tree, 'skill-node').length, skillTreeFor(job).length);
+      assert.deepEqual(textOf(tree, 'skill-tier-name'), Array.from({ length: rows }, (_, index) => `TIER ${index + 1}`));
+      assert.deepEqual(textOf(tree, 'skill-tier-count'), job === 'warrior' ? ['0/3', '0/3', '0/3', '0/1'] : ['0/3', '0/3', '0/3'], '아직 아무것도 습득하지 않았다');
       const edgeBox = one(tree, 'skill-tree-edges');
       assert(edgeBox, '연결선 상자');
       assert.equal(edgeBox.attrs['aria-hidden'], 'true');
       assert.match(edgeBox.innerHTML, /<svg viewBox="0 0 100 100"/);
-      assert.equal((edgeBox.innerHTML.match(/class="skill-edge/g) ?? []).length, 8, '2·3티어 각 3 + 궁극 2');
+      assert.equal((edgeBox.innerHTML.match(/class="skill-edge/g) ?? []).length, skillTreeFor(job).length - 3, '줄마다 위 줄과 잇는 선 하나(첫 줄 제외)');
       // 노드 순서는 티어·자리 순서(스킬 트리의 배치 그대로).
       assert.deepEqual(byClass(tree, 'skill-node').map(node => node.dataset.skill), skillTreeFor(job).map(node => node.id));
     }
@@ -111,10 +113,10 @@ test('각 티어가 바로 위 스킬 레벨과 누적 투자 SP 조건을 보�
       const ui = uiFixture(job);
       const tiers = byClass(ui.render().children[1], 'skill-tier');
       assert.equal(one(tiers[0], 'skill-tier-gate'), undefined);
-      for (let tier = 2; tier <= 4; tier++) {
+      for (let tier = 2; tier <= tiers.length; tier++) {
         const row = tiers[tier - 1];
-        assert.equal(one(row, 'skill-tier-gate').textContent, `윗줄 스킬 Lv.${TIER_GATE[tier].prerequisiteLevel}`);
-        assert.equal(one(row, 'skill-tier-sp').textContent, `투자 0/${TIER_GATE[tier].minInvestedSp} SP`);
+        assert.equal(one(row, 'skill-tier-gate').textContent, `윗줄 스킬 Lv.${tierGate(tier).prerequisiteLevel}`);
+        assert.equal(one(row, 'skill-tier-sp').textContent, `투자 0/${tierGate(tier).minInvestedSp} SP`);
         assert.match(one(row, 'skill-tier-label').title, /각 스킬을 누르면 정확한 선행 스킬/);
       }
     }
@@ -340,14 +342,15 @@ test('`⚡ 추천 장착`은 창을 닫지 않고 장착·저장·트리 갱신�
   globalThis.document = { createElement: tag => element(tag) };
   try {
     const ui = uiFixture('warrior', 20), save = ui.world.save;
-    for (const id of ['slash2', 'slam', 'warcry', 'power', 'destroy', 'hell']) learn(save, id, 1);
+    for (const id of ['slash2', 'slam', 'warcry', 'destroy', 'hell']) learn(save, id, 1);
     save.quickSlots = ['slash2', 'slam', 'destroy'];
     const { dialog, header } = shellDialog();
     renderSkills.call(ui, dialog);
     one(header, 'skill-suggest-btn').onclick();
-    assert.deepEqual(save.quickSlots, ['slash2', 'warcry', 'power'], '이미 꽂힌 추천 스킬(이단참)은 그 원 그대로');
+    // 추천은 [버프(블러드 레이지) + 초당 피해 상위(이단참·와일드 스탬프)]이고, 이미 꽂힌 추천은 그 원에 남는다.
+    assert.deepEqual(save.quickSlots, ['slash2', 'slam', 'warcry'], '이미 꽂힌 추천 스킬(이단참·스탬프)은 그 원 그대로');
     assert.equal(ui.changes, 1, 'world.onChange로 저장·HUD·창 갱신');
-    assert.equal(ui.messages.at(-1), '추천 조합 3개 장착 완료 · 2번 원 → 블러드 레이지 · 3번 원 → 파워 스트라이크');
+    assert.equal(ui.messages.at(-1), '추천 조합 3개 장착 완료 · 3번 원 → 블러드 레이지');
   } finally { delete globalThis.document; }
 });
 
@@ -363,7 +366,7 @@ test('습득한 스킬이 없거나 동기화 중이면 세이브를 건드리�
     assert.match(empty.messages.at(-1), /습득한 액티브 스킬이 없습니다/);
 
     const locked = uiFixture('warrior', 20), save = locked.world.save;
-    for (const id of ['warcry', 'power', 'slash2']) learn(save, id, 1);
+    for (const id of ['warcry', 'slam', 'slash2']) learn(save, id, 1);
     locked.market.sync.locked = true;
     shell = shellDialog();
     renderSkills.call(locked, shell.dialog);
@@ -379,12 +382,12 @@ test('창을 열면 장착 중인 스킬 → 습득한 스킬 → 첫 노드 순
   const save = freshSave('male', 'warrior');
   save.learned = []; save.passives = []; save.skillLevels = {}; save.quickSlots = [null, null, null];
   assert.equal(resolveSkillSelection(save, 'warrior'), skillOrderFor('warrior')[0], '아무것도 없으면 첫 노드');
-  save.learned = ['power', 'hell'];
-  assert.equal(resolveSkillSelection(save, 'warrior'), 'power', '습득한 첫 스킬');
+  save.learned = ['destroy', 'hell'];
+  assert.equal(resolveSkillSelection(save, 'warrior'), 'destroy', '습득한 첫 스킬');
   save.quickSlots = [null, 'hell', null];
   assert.equal(resolveSkillSelection(save, 'warrior'), 'hell', '장착 중인 스킬 우선');
-  assert.equal(resolveSkillSelection(save, 'warrior', 'power'), 'power', '고른 노드는 그대로');
-  assert.equal(resolveSkillSelection(save, 'warrior', 'doubleShot'), 'hell', '다른 직업 스킬이면 다시 고른다');
+  assert.equal(resolveSkillSelection(save, 'warrior', 'destroy'), 'destroy', '고른 노드는 그대로');
+  assert.equal(resolveSkillSelection(save, 'warrior', 'multiShot'), 'hell', '다른 직업 스킬이면 다시 고른다');
 });
 
 test('창을 닫으면 고른 스킬·스크롤 자리가 보기 상태로 돌아간다', () => {
@@ -410,7 +413,8 @@ test('CSS는 3단 창틀·트리 스크롤·잠금/선택/궁극 노드·고정 
   assert.match(detail, /flex: 0 0 auto/, '상세 패널은 줄어들지 않는 고정 줄');
   assert.match(rule('.skill-tree-edges'), /position: absolute/);
   assert.match(rule('.skill-tier-nodes'), /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, '티어 3열');
-  assert.match(rule('.skill-tier[data-tier="4"] .skill-tier-nodes'), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, '궁극 티어는 2열');
+  assert.match(rule('.skill-tier[data-count="2"] .skill-tier-nodes'), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, '노드가 둘인 줄은 2열');
+  assert.match(rule('.skill-tier[data-count="1"] .skill-tier-nodes'), /grid-template-columns: minmax\(0, 1fr\)/, '노드가 하나인 줄은 가운데 한 칸');
   for (const token of ['.skill-sp {', '.skill-reset {', '.skill-node {', '.skill-node.is-locked .skill-node-frame', '.skill-node.is-selected .skill-node-frame', '.skill-node.is-ultimate .skill-node-frame',
     '.skill-detail-compare {', '.skill-detail-actions {', '.skill-detail-invest {', '.skill-req-row {', '.skill-edge {', '.skill-edge.is-open {']) {
     assert(css.includes(token), `${token} 규칙이 없다`);

@@ -9,7 +9,7 @@
 |---|---|
 | 전투 루프·스폰·AI·층·보스·드롭 회수 | `src/game/world.ts` |
 | 드롭 바닥 배치·흡수 규칙(순수 계산) | `src/game/loot.ts` (표시는 `src/game/render/drops.ts`) |
-| 이동·스폰 경계 | `src/game/combat/bounds.ts` (`arenaLimits`·`clampArenaPoint`·`fieldSpawnLimits`·`clampFieldPoint`·`clampKnockbackPoint`) → 필드 스폰은 `src/game/arena.ts` |
+| 이동·스폰 경계 | `src/game/combat/bounds.ts` (`arenaLimits`(던전)·`fieldArenaLimits`(일반 필드 520×900)·`clampFieldArenaPoint`·`fieldSpawnLimits`·`clampFieldPoint`·`clampKnockbackPoint`) → 필드 스폰은 `src/game/arena.ts`(화면 밖 스폰·`setFieldViewport`) |
 | 보스 금화 무더기·던전 보스 드롭 표 | `src/game/bossLoot.ts` |
 | 방치 정산(최대 12시간) | `src/game/offline.ts` |
 | 자리 비움(백그라운드) 정산 판정 — 60초·3분·12시간, 토스트/팝업, 정산 초 | `src/game/background.ts` (부르는 곳 `src/main.ts` `settleBackground`) |
@@ -30,9 +30,9 @@
 - **평타 1마리**: `action`의 평타는 `maxTargets=1`·피해 `attack × basicAttackPower(1.6)`. 광역은 스킬만.
 - **일반 사냥 사망 시 층 진행도 초기화(2026-11-25 덕진 님 확정)** — 5층부터 필드에서 **일반·정예 몹**에게 쓰러지면 이번 층 `floorKills = 0`이다(다음 층으로 넘어가지 못한다). 규칙은 `src/game/progress.ts` `afterFieldDeath` 한 곳에 있고, 접속(`FieldProgress.heroDown`)과 방치·자리 비움(`offline.ts` — 사망은 `버티는 초 + 부활 대기` 주기로 규칙적이라고 보고 **마지막 사망 이후 몫**만 남긴다, A안)이 같은 규칙을 쓴다. **입문 1~4층은 면제**(부활 대기 0초와 같은 구간, `FIELD_DEATH_RESET_FROM = 5`). 진행도를 0으로 돌리면 예약된 보스도 취소한다. 보스 패배(`afterBossLose`/`recordBossLoss`)·`bossRetryFloor`·`autoClimb`·10골드 패널티·보스 보상은 현행 그대로다.
 - **층당 처치 목표(`killsToBoss`)는 2026-11-25부터 두 구간** — 1~4층은 현행 `150 + 30d + d²`(150·181·214·249), 5~39층은 사망 리셋 뒤에도 층을 넘을 수 있는 한 생애 예산 곡선 `goalLine`(5층 30 → 10층 35 → 20층 40 → 30층 52 → 39층 68), 40층(마지막 층)만 **150 예외**(보스 반복 방지). `server/save-guard.mjs`가 같은 함수를 import하므로 **클라·서버 동시 배포** 대상이다.
-- **필드 몹 상한 30**(`MOB_CAP`). 30마리가 차면 1층 내려가 `floorKills`·적·추격·보스/정예 예약을 비우고 드롭은 남긴다.
+- **필드 몹 상한 48**(`MOB_CAP`, 2026-12-13 넓은 필드로 30 → 48). 상한이 차면 10초 유예 뒤 한 층 내려가 `floorKills`·적·추격·보스/정예 예약을 비우고 드롭은 남긴다. 목표 생존 수는 **1~5층 16 · 6~15층 20 · 16층+ 24**(`targetAliveCount`)이고, 리필은 **3마리씩**(`spawnsPerRefill`) 1층 1.04초 → 20층 0.66초 간격이다. 초당 젠은 2.9~4.5로 서버 처치 상한(6/s) 아래다.
 - **정예 몹**: 30마리마다 1마리, 체력·금화·경험치 ×2, 드롭은 1배, 크기 1.22배, 배지 `정예 해골`.
-- **몹은 필드 외곽 밴드에서 뜬다**(`spawnArenaEnemy`·`fieldSpawnBand`). 적의 **걸음**은 필드 경계(`clampFieldPoint`), 플레이어는 아레나(`clampArenaPoint`)다. **넉백·블러드 레이지 밀어내기는 `clampKnockbackPoint`**(작업 264) — 아레나 안에 있던 몹은 경계 위에서 멈추고(밖으로 밀려나지 않는다), 아직 필드에서 걸어 들어오는 중인 몹은 더 바깥으로 나가지 않는다. 예전에는 넉백도 필드 경계(120~250 구간)까지만 막아서, 맞은 몹이 아레나 밖에 갇히면 전사가 따라가지도 때리지도 못했다.
+- **몹은 지금 보이는 화면 바로 밖에서 뜬다**(`spawnArenaEnemy`·`fieldSpawnBand`, 2026-12-13) — `setFieldViewport`가 알려 준 화면 크기로 방향별 화면 테두리를 재고 그 밖 `fieldSpawnExtraDistance`(0~140) 구간에서 고른다. 화면 밖에서 걸어 들어오는 동안만 배속 3.2배(`approachSpeedScale`)이고, 사거리 안에 들면 종전 속도다(전투·밸런스 불변). 층 보스만 화면 안쪽 210~280에서 뜬다. 적의 **걸음**은 필드 경계(`clampFieldPoint`), 플레이어는 아레나(`clampArenaPoint`)다. **넉백·블러드 레이지 밀어내기는 `clampKnockbackPoint`**(작업 264) — 아레나 안에 있던 몹은 경계 위에서 멈추고(밖으로 밀려나지 않는다), 아직 필드에서 걸어 들어오는 중인 몹은 더 바깥으로 나가지 않는다. 예전에는 넉백도 필드 경계(120~250 구간)까지만 막아서, 맞은 몹이 아레나 밖에 갇히면 전사가 따라가지도 때리지도 못했다.
 - **드롭**: 처치 시 금화는 그 자리에서 지급(코인은 연출 전용), 아이템은 `LOOT_REST_SECONDS`(1.5초) 뒤 흡수되어 `LOOT_ABSORB_SECONDS` 후 가방에 들어간다. 가방 40칸이 차면 바닥에 남고 경고는 1회.
 - **드롭률은 전 층 고정**(작업 254 → 아이템 드롭 B안 2026-11-23): 접속 일반 0.039% · 보스 0.4%, 방치 일반 0.030% · 보스 0.4%. 등급 컷만 층에 따라 오른다(`rollItem`).
 - **방치 정산**: 최대 12시간(`elapsedSince`), 아래층에서는 보스 몫 없이 진행도만 돈다. 자동 등반이 켜져 있고 최고 층이면 목표 처치마다 보스전을 정산해 이기면 층을 올린다(작업 235). 방치도 `autoSalvageRecovered`를 지나 분해분은 가방 대신 금화·강화석이 된다(작업 254).
@@ -45,6 +45,13 @@
 - **자리 비움이 정산하지 않는 상태**: 월드보스 도전(서버 60초 시계로 마감) · 끝없는 던전(전투 그대로 재개) · 동기화 잠금·충돌(그 흐름이 먼저 revision을 확정한다) · 활성 슬롯이 바뀐 복귀. 정산 뒤에는 `resetField()`로 적·드롭·쿨타임·보스 예약만 세이브 기준으로 다시 세운다 — `adoptSave()`를 쓰면 세이브가 비워진다.
 - **저장**: `world`의 휘발 상태(`enemies`·`effects`·`drops`)는 저장되지 않는다. `save`를 바꾸면 `world.onChange` → `Interface.onSave` → `sync.queueSave()` 한 경로만 쓴다.
 - **기념 종일 버프(2026-11-22)**: 공격력·방어력·최대 체력 **+30%**가 `2026-11-22 02:00 ~ 2026-11-23 05:00 KST`에 켜진다. 기간·배율의 단일 기준은 `src/game/patchBuff.ts`(`isPatchBuffActive`·`applyPatchBuff`)이고, 곱하는 자리는 `src/game/items.ts`의 `totalStats` 한 곳이다 — 필드·던전·방치·월드보스 리플레이·HUD·장비창 숫자가 모두 이 함수를 지나므로 `save`에 버프 값을 저장하지 않는다. 기간이 지나면 배율이 1로 돌아오고 HUD 알약(`.patch-buff-pill`, `src/ui/hud.ts` `renderPatchBuff`)은 스스로 사라진다. 종료 순간 `CombatEngine.tickStart`가 지금 체력을 새 최대치로 한 번만 자른다. 남은 시간 문구·알약·장비창 한 줄은 `patchBuffPillMarkup`·`patchBuffSummaryMarkup`이 만든다.
+
+## 넓은 필드 — 카메라 추적·줌아웃·배경 타일링 (2026-12-13)
+
+- **카메라가 캐릭터를 따라간다**: `GameView.fieldView = true`인 뷰(메인 필드 하나)만 `GameView.camera`가 캐릭터 좌표를 따라가고, 모든 투영은 `projectArenaPoint(x - cam.x, y - cam.y, w, h)`다. 던전·무한 방어전·월드보스 뷰는 `fieldView=false`라 카메라가 (0,0)이고 투영·배경 배치가 **종전과 완전히 같다**.
+- **액터만 0.72배**(`FIELD_ART_SCALE`·`fieldArtScale(view)`): 캐릭터·몹·드랍에만 곱한다. 지형·스킬 이펙트·데미지 숫자·체력바는 그대로라 읽히는 것은 커진 채로 남는다.
+- **배경은 월드에 고정**(`wasteland.ts` `placeFieldScene`이 카메라를 받는다): 그려진 황무지 그림(바위·불)이 제자리에 서고 화면이 그 위를 지나간다. 그림이 끝나는 자리는 바닥 타일(`view.floor` = `wasteland-ground.png` TilingSprite, 같은 이동량으로 `tilePosition`)이 이어 받아 **검은 여백·경계 잘림이 없다**. 성 안(21~40층)도 같은 규칙(그림 밖은 구역 어둠으로 물들인 타일).
+- 필드 아레나(`fieldArenaLimits` 520×900)와 스폰 테두리(`fieldSpawnLimits` 1040×1800)는 종전 120×180·250×400의 4~5배다. 던전·방어전·세계보스의 `arenaLimits`(120×180)는 **그대로**다.
 
 ## 층별 권장 전투력 — 「층 선택」 창
 
@@ -59,7 +66,7 @@
 
 - 몹 체력·피해·스폰 곡선·등급 확률을 "정리" 명목으로 압축하기(밸런스 작업은 사용자 확정 필요).
 - `clampArenaPoint`로 적 스폰·이동을 자르기(멀리 뜬 적이 첫 프레임에 순간이동한다).
-- **넉백·밀어내기를 `clampFieldPoint`로 자르기**(맞은 몹이 아레나 밖 120~250 구간에 갇혀 전사가 닿지 못한다 — `clampKnockbackPoint`를 쓴다).
+- **넉백·밀어내기를 `clampFieldPoint`로 자르기**(맞은 몹이 아레나 밖 120~250 구간에 갇혀 전사가 닿지 못한다 — `clampKnockbackPoint`를 쓰고, 일반 필드는 `fieldArenaLimits`를 넘긴다).
 - `render/`에서 상태 변경·저장 트리거.
 
 ## 테스트

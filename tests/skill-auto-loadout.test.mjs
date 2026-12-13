@@ -12,8 +12,8 @@ function warrior(learned = [...skillOrder]) { const save = freshSave('male', 'wa
 test('직업별로 핵심 버프 1개와 주력 공격 2개를 빈 3칸에 채운다', () => {
   // 2·3번 원은 **초당 딜량**(시전 계수 × 레벨 위력 ÷ 쿨) 내림차순이다.
   const cases = [
-    { job: 'warrior', learned: [...skillOrder], slots: ['warcry', 'power', 'slash2'] },
-    { job: 'archer', learned: [...archerSkillOrder], slots: ['hawkEye', 'multiShot', 'doubleShot'] },
+    { job: 'warrior', learned: [...skillOrder], slots: ['warcry', 'slash2', 'spin'] },
+    { job: 'archer', learned: [...archerSkillOrder], slots: ['hawkEye', 'multiShot', 'stormVolley'] },
     { job: 'mage', learned: [...mageSkillOrder], slots: ['arcaneShield', 'fireBolt', 'meteorStrike'] }
   ];
   for (const { job, learned, slots } of cases) {
@@ -29,7 +29,7 @@ test('직업별로 핵심 버프 1개와 주력 공격 2개를 빈 3칸에 채�
 test('미습득 스킬과 다른 직업 스킬은 절대 넣지 않는다', () => {
   const save = warrior(['slam', 'slash2', 'hawkEye', 'stormVolley', 'warcry']);
   autoEquipRecommendedSkills(save);
-  // 궁수 스킬(hawkEye·stormVolley)은 전사 퀵슬롯 대상이 아니고, 습득하지 않은 hell·power도 빠진다.
+  // 궁수 스킬(hawkEye·stormVolley)은 전사 퀵슬롯 대상이 아니고, 습득하지 않은 hell·spin도 빠진다.
   // 남은 둘은 초당 딜량 순서 — slash2(2.2/4 = .55) > slam(2.75/8 = .34).
   assert.deepEqual(save.quickSlots, ['warcry', 'slash2', 'slam']);
   const onlyForeign = warrior(['hawkEye', 'stormVolley']);
@@ -45,9 +45,9 @@ test('습득이 3개 미만이면 가진 만큼만 채우고 남은 원은 비�
   assert.deepEqual(save.quickSlots, ['warcry', 'destroy', null]);
   assert.match(result.message, /추천 조합 2개 장착 완료/);
   assert.match(result.message, /남은 1개 원은 비웁니다/);
-  const one = warrior(['power']);
+  const one = warrior(['destroy']);
   autoEquipRecommendedSkills(one);
-  assert.deepEqual(one.quickSlots, ['power', null, null]);
+  assert.deepEqual(one.quickSlots, ['destroy', null, null]);
 });
 
 test('습득 스킬이 0개면 세이브를 건드리지 않고 안내만 돌려준다', () => {
@@ -59,56 +59,56 @@ test('습득 스킬이 0개면 세이브를 건드리지 않고 안내만 돌려
   assert.match(result.message, /스킬 트리에서 SP를 투자해 습득하면 추천 장착을 쓸 수 있습니다/);
 });
 
-test('보호막은 피해 순위에서 뒤로 가고 공격 스킬은 강화 위력이 반영된다', () => {
-  const base = freshSave('female', 'mage'); base.learned = ['iceBolt', 'manaBurst'];
-  assert.deepEqual(recommendedSkillOrder(base).slice(0, 2), ['iceBolt', 'manaBurst'], '보호막은 피해를 주지 않는다');
-  const leveled = freshSave('female', 'mage'); leveled.learned = ['iceBolt', 'manaBurst'];
-  leveled.skillLevels = { iceBolt: 8, manaBurst: 4 };
-  assert.deepEqual(recommendedSkillOrder(leveled).slice(0, 2), ['iceBolt', 'manaBurst'], '강화된 아이스 볼트가 앞선다');
-  /// 전사: 레벨 6 파워 스트라이크(4×1.5/6 = 1.0)는 1레벨 회전참격(.2375)을 크게 앞선다.
-  const warriorSave = warrior(['power', 'hell']);
-  warriorSave.skillLevels = { power: 6 };
-  assert.deepEqual(recommendedSkillOrder(warriorSave).slice(0, 2), ['power', 'hell']);
+test('버프는 피해 순위에서 빠지고, 공격 스킬은 강화 위력이 반영된다', () => {
+  const base = freshSave('female', 'mage'); base.learned = ['chainLightning', 'frostNova'];
+  assert.deepEqual(recommendedSkillOrder(base).slice(0, 2), ['chainLightning', 'frostNova'], '위력÷쿨 순서');
+  const leveled = freshSave('female', 'mage'); leveled.learned = ['chainLightning', 'frostNova'];
+  leveled.skillLevels = { chainLightning: 10, frostNova: 1 };
+  assert.deepEqual(recommendedSkillOrder(leveled).slice(0, 2), ['chainLightning', 'frostNova'], '강화된 체인 라이트닝이 앞선다');
+  /// 전사: 10레벨 디스트로이 스윙(2.7×1.9/9)은 1레벨 회전참격(.275)을 앞선다.
+  const warriorSave = warrior(['destroy', 'hell']);
+  warriorSave.skillLevels = { destroy: 10 };
+  assert.deepEqual(recommendedSkillOrder(warriorSave).slice(0, 2), ['destroy', 'hell']);
 });
 
 // ── ② A안 배치 규칙 — 이미 꽂힌 추천 스킬은 그 자리에 둔다 ────────────────────
 test('이미 장착된 추천 스킬은 그 원에 그대로 두고, 남은 추천만 다른 원에 넣는다', () => {
-  const save = warrior(['warcry', 'power', 'slash2', 'hell', 'destroy']);
+  const save = warrior(['warcry', 'spin', 'slash2', 'hell', 'destroy']);
   save.quickSlots = ['slash2', 'hell', 'destroy'];   // 1번 원의 이단참은 추천 조합에 있다 → 유지
   const result = autoEquipRecommendedSkills(save);
-  assert.deepEqual(save.quickSlots, ['slash2', 'warcry', 'power'], '이단참은 1번 원 그대로, 2·3번 원에 나머지');
+  assert.deepEqual(save.quickSlots, ['slash2', 'warcry', 'spin'], '이단참은 1번 원 그대로, 2·3번 원에 나머지');
   assert.equal(result.changed, true);
-  assert.deepEqual(result.equipped, ['slash2', 'warcry', 'power']);
-  assert.equal(result.message, '추천 조합 3개 장착 완료 · 2번 원 → 블러드 레이지 · 3번 원 → 파워 스트라이크', '교체한 원만 요약한다');
+  assert.deepEqual(result.equipped, ['slash2', 'warcry', 'spin']);
+  assert.equal(result.message, '추천 조합 3개 장착 완료 · 2번 원 → 블러드 레이지 · 3번 원 → 드래곤 트위스터', '교체한 원만 요약한다');
 });
 
 test('빈 원을 먼저 채우고, 그다음 추천 밖 스킬이 있는 원을 바꾼다', () => {
-  const save = warrior(['warcry', 'power', 'slash2', 'hell']);
+  const save = warrior(['warcry', 'spin', 'slash2', 'hell']);
   save.quickSlots = [null, 'hell', null];
   autoEquipRecommendedSkills(save);
-  // 빈 1·3번 원이 먼저(블러드 레이지·파워 스트라이크), 남는 이단참이 마지막 교체 대상인 2번 원으로 간다.
-  assert.deepEqual(save.quickSlots, ['warcry', 'slash2', 'power']);
+  // 빈 1·3번 원이 먼저(블러드 레이지·회전참격…), 남는 이단참이 마지막 교체 대상인 2번 원으로 간다.
+  assert.deepEqual(save.quickSlots, ['warcry', 'spin', 'slash2']);
 });
 
 test('추천 조합이 이미 다 꽂혀 있으면 순서가 달라도 건드리지 않는다', () => {
-  const save = warrior(['warcry', 'power', 'slash2', 'hell']);
-  save.quickSlots = ['power', 'warcry', 'slash2'];
+  const save = warrior(['warcry', 'spin', 'slash2', 'hell']);
+  save.quickSlots = ['spin', 'warcry', 'slash2'];
   const result = autoEquipRecommendedSkills(save);
   assert.equal(result.changed, false);
-  assert.deepEqual(save.quickSlots, ['power', 'warcry', 'slash2'], '손으로 맞춘 순서를 흔들지 않는다');
-  assert.match(result.message, /이미 추천 조합이 장착되어 있습니다: 블러드 레이지 · 파워 스트라이크 · 이단참/);
+  assert.deepEqual(save.quickSlots, ['spin', 'warcry', 'slash2'], '손으로 맞춘 순서를 흔들지 않는다');
+  assert.match(result.message, /이미 추천 조합이 장착되어 있습니다: 블러드 레이지 · 이단참 · 드래곤 트위스터/);
 
-  save.quickSlots = ['warcry', 'power', 'slash2'];
+  save.quickSlots = ['warcry', 'spin', 'slash2'];
   const same = autoEquipRecommendedSkills(save);
   assert.equal(same.changed, false);
   assert.match(same.message, /이미 추천 조합이 장착되어 있습니다/);
 });
 
 test('추천 밖 스킬만 꽂혀 있으면 그 원들을 추천으로 교체한다', () => {
-  const save = warrior(['warcry', 'power', 'slash2', 'slam', 'crushing']);
+  const save = warrior(['warcry', 'spin', 'slash2', 'slam', 'crushing']);
   save.quickSlots = ['slam', 'crushing', 'slam'];
   const result = autoEquipRecommendedSkills(save);
-  assert.deepEqual(save.quickSlots, ['warcry', 'power', 'slash2']);
+  assert.deepEqual(save.quickSlots, ['warcry', 'slash2', 'spin']);
   assert.match(result.message, /1번 원 → 블러드 레이지/);
-  assert.match(result.message, /3번 원 → 이단참/);
+  assert.match(result.message, /2번 원 → 이단참/);
 });

@@ -32,15 +32,15 @@ export type Drop = { x: number; y: number; item: Item; age: number; warned: bool
  *  `from` is the body a boss heap was thrown from (작업 196), so the field can fly it out on its own
  *  arc instead of dropping it where it appears. */
 export type Coin = { x: number; y: number; age: number; gold: number; from?: { x: number; y: number } };
-export type ArrowVariant = 'normal' | 'ice' | 'pierce' | 'snipe' | 'volley' | 'arcane' | 'fire' | 'frost' | 'chain' | 'meteor';
+export type ArrowVariant = 'normal' | 'ice' | 'pierce' | 'volley' | 'arcane' | 'fire' | 'frost' | 'chain' | 'meteor';
 export type Action = 'attack' | SkillId;
-export type Effect = { x: number; y: number; kind: 'slash' | 'slash2' | 'spin' | 'crushing' | 'slam' | 'warcry' | 'power' | 'destroy' | 'hell' | 'hit' | 'death'
+export type Effect = { x: number; y: number; kind: 'slash' | 'slash2' | 'spin' | 'crushing' | 'slam' | 'warcry' | 'destroy' | 'hell' | 'hit' | 'death'
   /** 추가옵션(작업 238)의 피드백 — `evade`는 회피(피해 없음), `heal`은 피흡·5초 회복으로 찬 체력이다.
    *  둘 다 그림 없이 숫자·글자만 띄운다(`render/vfx.ts` `updateDamageLabels`). */
   | 'heal' | 'evade'
   /** 적의 공격이 플레이어에게 닿은 순간(작업 245) — 할퀴는 궤적과 잃은 체력 숫자를 띄운다. */
   | 'enemyStrike'
-  | 'shot' | 'snipeMark' | 'volleyCast' | 'iceBurst' | 'iceOrb' | 'iceShard' | 'frostStun' | 'chainCast' | 'chainArc' | 'impactArea' | 'rain' | 'hawk' | 'burst' | 'nova' | 'ward' | 'manaShield' | 'manaShieldHit' | 'waterCannon'; age: number; duration: number; angle: number; swing?: number; amount?: number; nextHit?: number; power?: number; level?: number;
+  | 'shot' | 'volleyCast' | 'iceBurst' | 'frostStun' | 'chainCast' | 'chainArc' | 'impactArea' | 'rain' | 'hawk' | 'burst' | 'nova' | 'ward' | 'manaShieldHit' | 'waterCannon'; age: number; duration: number; angle: number; swing?: number; amount?: number; nextHit?: number; power?: number; level?: number;
   /** 치명타로 들어간 타격(작업 245) — 피해 숫자를 크게·빨갛게 띄운다(작업 260). */
   crit?: boolean;
   /** 추가 데미지(작업 260) — 장비 추가옵션 `추가 데미지` 몫을 기본 피해와 **따로** 띄우는 숫자다.
