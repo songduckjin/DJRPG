@@ -6,7 +6,7 @@
 //  ③ 치명 — 기본 2 + (lv-1)×0.6, 패시브 4 + 0.9×n, 상한 100%, 장비 치명은 층과 분리(×0.70).
 //  ④ 피흡 — 장비 합산 5%, 타격당 0.4%, 초당 2.5%.
 //  ⑤ 방어 % 감소(상한 62%), 군집 타격(2~3마리 ×0.55), 몹·보스 HP, killsToBoss, 필드 보상 계수, 드롭률.
-//  ⑥ 목표 생존 수 젠(3/5/7)과 리필 간격.
+//  ⑥ 목표 생존 수 젠(16~24)과 리필 간격.
 //  ⑦ 던전(2×층)과 방치 정산이 필드와 같은 식을 쓰는지.
 //  ⑧ 기존 세이브 마이그레이션(치명·공속·쿨감만 새 척도로, 나머지 보존).
 //  ⑨ 입문 온보딩 — 1~4층 완화, Lv.1 체력 140, 입문 방어구 확정 드랍, 첫 스킬 기본 습득.
@@ -29,7 +29,7 @@ const { World } = await import('../src/game/world.ts');
 // 대로 스냅샷 테스트는 시계를 버프 기간 밖에 묶는다. 버프 자체는 `tests/patch-rewards-and-buff.test.mjs`가 본다.
 const patchBuff = await import('../src/game/patchBuff.ts');
 patchBuff.setPatchBuffClock(() => patchBuff.PATCH_BUFF_START - 1);
-const { FIRE_BOLT_TOTAL_POWER, iceBoltProfile, skills, skillOrderFor, passiveOrderFor, skillDamageScale, SKILL_HIT_POWER } = await import('../src/game/skills.ts');
+const { FIRE_BOLT_TOTAL_POWER, skills, skillOrderFor, passiveOrderFor, skillDamageScale, SKILL_HIT_POWER } = await import('../src/game/skills.ts');
 
 const { slots, baseItems, gearStats, applyPlus, maxPlusFor, totalStats, statNames, rarityScales, tierFactor, slotProfileFor } = items;
 const levelFor = floor => Math.min(30, Math.max(1, Math.round(5 + floor * .6)));
@@ -57,9 +57,10 @@ function setFor(job, floor, tierKey, skillLevel) {
   const act = skillOrderFor(job), pass = passiveOrderFor(job);
   save.learned = [...act]; save.passives = [...pass];
   for (const id of [...act, ...pass]) save.skillLevels[id] = skillLevel;
-  const burst = { slash2: 2.2, slam: 2.2, warcry: 0, power: 4, destroy: 2.7, hell: 3.2, crushing: 3.4, spin: 1.65,
-    doubleShot: 2.7, multiShot: .95, pierceShot: 2.6, iceArrow: 1.9, hawkEye: 0, snipe: 6.5, stormVolley: .8, arrowRain: 2.55,
-    fireBolt: FIRE_BOLT_TOTAL_POWER, iceBolt: iceBoltProfile(skillLevel).power / skillDamageScale(skillLevel), chainLightning: 1.25, manaBurst: 0, frostNova: 1.5, arcaneShield: 0, meteorStrike: 3.6, arcaneOverlord: SKILL_HIT_POWER.arcaneOverlord };
+  // 퀵슬롯 3칸은 시뮬레이터와 같은 "한 번 시전 계수 ÷ 쿨타임" 순위로 고른다(2026-12-13 1차 정리로 5종 삭제).
+  const burst = { slash2: 2.2, slam: 2.2, warcry: 0, destroy: 2.7, hell: 3.2, crushing: 3.4, spin: 1.65,
+    multiShot: .95, pierceShot: 2.6, iceArrow: 1.9, hawkEye: 0, stormVolley: .8, arrowRain: 2.55,
+    fireBolt: FIRE_BOLT_TOTAL_POWER, chainLightning: 1.25, frostNova: 1.5, arcaneShield: 0, meteorStrike: 3.6, arcaneOverlord: SKILL_HIT_POWER.arcaneOverlord };
   save.quickSlots = act.map(id => ({ id, dps: (burst[id] || 0) * skillDamageScale(skillLevel) / skills[id].cooldown }))
     .sort((a, b) => b.dps - a.dps).slice(0, 3).map(entry => entry.id);
   return save;
@@ -213,26 +214,25 @@ test('몹·보스 HP · killsToBoss · 필드 보상 계수 · 드롭률(밸런�
   function enemyGap(a, b) { return formulas.enemyMaxHp(b, false) / formulas.enemyMaxHp(a, false) - 1; }
 });
 
-test('목표 생존 수 젠 — 3/5/7마리를 리필 간격마다 채우고, 9~10층만 0.90초', () => {
-  assert.deepEqual([1, 5, 6, 15, 16].map(formulas.targetAliveCount), [3, 3, 5, 5, 7]);
-  assert.equal(formulas.spawnRefillSeconds(1), 1.02);
-  assert.equal(formulas.spawnRefillSeconds(9), .9);
-  assert.equal(formulas.spawnRefillSeconds(10), .9);
-  assert(Math.abs(formulas.spawnRefillSeconds(20) - .45) < 1e-9);
-  assert(Math.abs(formulas.spawnRefillSeconds(40) - .3) < 1e-9);
-  assert.equal(formulas.spawnsPerRefill(8), 1);
-  assert.equal(formulas.spawnsPerRefill(9), 2);
+test('목표 생존 수 젠 — 16/20/24마리를 리필 간격마다 3마리씩 채운다(넓은 필드)', () => {
+  assert.deepEqual([1, 5, 6, 15, 16].map(formulas.targetAliveCount), [16, 16, 20, 20, 24]);
+  assert(Math.abs(formulas.spawnRefillSeconds(1) - 1.04) < 1e-9, String(formulas.spawnRefillSeconds(1)));
+  assert(Math.abs(formulas.spawnRefillSeconds(20) - .66) < 1e-9);
+  assert(Math.abs(formulas.spawnRefillSeconds(40) - .66) < 1e-9);
+  assert.equal(formulas.spawnsPerRefill(1), 3);
+  assert.equal(formulas.spawnsPerRefill(20), 3);
+  // 초당 젠은 서버 처치 상한(6/s) 아래다 — 저장 검증이 처치·금화를 자르지 않는다.
+  for (const floor of [1, 10, 20, 40]) assert(formulas.fieldSpawnRate(floor) < 6, `${floor}층 젠 ${formulas.fieldSpawnRate(floor)}`);
 
-  // 필드: 목표(3)보다 적으면 리필 간격마다 채우고, 목표에 닿으면 더 부르지 않는다.
+  // 필드: 목표(16)보다 적으면 리필 간격마다 3마리씩 채우고, 목표에 닿으면 더 부르지 않는다.
   const world = new World(store.freshSave());
   world.enemies = []; world.spawnTimer = 0;
   world.tickSpawn(1 / 60);
-  assert.equal(world.enemies.length, 1, '1층은 한 번에 1마리');
+  assert.equal(world.enemies.length, 3, '1층도 한 번에 3마리');
+  for (let index = 0; index < 5; index++) { world.spawnTimer = 0; world.tickSpawn(1 / 60); }
+  assert.equal(world.enemies.length, 16, '목표 16마리까지');
   world.spawnTimer = 0; world.tickSpawn(1 / 60);
-  world.spawnTimer = 0; world.tickSpawn(1 / 60);
-  assert.equal(world.enemies.length, 3, '목표 3마리까지');
-  world.spawnTimer = 0; world.tickSpawn(1 / 60);
-  assert.equal(world.enemies.length, 3, '목표를 채우면 더 부르지 않는다');
+  assert.equal(world.enemies.length, 16, '목표를 채우면 더 부르지 않는다');
 });
 
 test('던전과 방치 정산이 필드와 같은 식을 쓴다', () => {
@@ -332,7 +332,7 @@ test('입문 온보딩 — 1~4층 완화, Lv.1 체력 140, 입문 방어구 확�
     assert.equal(deepWorld.drops.length, 0);
   } finally { Math.random = random; }
   // ⑤ 새 캐릭터는 그 직업의 첫 액티브 스킬을 습득한 상태로 시작한다 — 퀵슬롯에는 넣지 않는다.
-  for (const [job, skill] of [['warrior', 'slash2'], ['archer', 'doubleShot'], ['mage', 'fireBolt']]) {
+  for (const [job, skill] of [['warrior', 'slash2'], ['archer', 'multiShot'], ['mage', 'fireBolt']]) {
     const save = store.freshSave('male', job);
     assert.deepEqual(save.learned, [skill], `${job} 첫 스킬`);
     assert.equal(save.skillLevels[skill], 1);
@@ -340,7 +340,7 @@ test('입문 온보딩 — 1~4층 완화, Lv.1 체력 140, 입문 방어구 확�
     assert.equal(skillOrderFor(job)[0], skill);
   }
   // 서버가 만드는 첫 세이브도 같다(계정 가입·캐릭터 추가·시즌 초기화 공용).
-  for (const [job, skill] of [['warrior', 'slash2'], ['archer', 'doubleShot'], ['mage', 'fireBolt']]) {
+  for (const [job, skill] of [['warrior', 'slash2'], ['archer', 'multiShot'], ['mage', 'fireBolt']]) {
     const seeded = serverSeed.initialSave('ACC', 'female', '모험가', job);
     assert.deepEqual(seeded.learned, [skill]);
     assert.equal(seeded.health, 140);

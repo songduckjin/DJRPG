@@ -40,16 +40,24 @@ test('직업은 생성할 때 정해지고, 직업이 없는 예전 세이브는
 
 test('궁수 세이브는 저장·로그인을 거쳐도 습득 스킬과 퀵슬롯이 그대로 남는다', () => {
   const save = archerSave('female');
-  save.learned = ['doubleShot', 'snipe'];
-  save.quickSlots = ['snipe', 'doubleShot', null];
+  save.learned = ['multiShot', 'pierceShot'];
+  save.quickSlots = ['pierceShot', 'multiShot', null];
   save.passives = ['bowMastery'];
-  save.skillLevels = { doubleShot: 4, snipe: 2, bowMastery: 6 };
+  save.skillLevels = { multiShot: 4, pierceShot: 2, bowMastery: 6 };
   const loaded = parseSave(JSON.parse(JSON.stringify(save)));
-  assert.deepEqual(loaded.learned, ['doubleShot', 'snipe']);
-  assert.deepEqual(loaded.quickSlots, ['snipe', 'doubleShot', null]);
+  assert.deepEqual(loaded.learned, ['multiShot', 'pierceShot']);
+  assert.deepEqual(loaded.quickSlots, ['pierceShot', 'multiShot', null]);
   assert.deepEqual(loaded.passives, ['bowMastery']);
-  assert.equal(loaded.skillLevels.doubleShot, 4);
+  assert.equal(loaded.skillLevels.multiShot, 4);
   assert.equal(loaded.skillLevels.bowMastery, 6);
+  // 2026-12-13 1차 정리: 없어진 더블 샷·저격 일격이 남은 옛 세이브는 걸러지고, 그 랭크의 SP가 돌아온다.
+  const legacy = { ...JSON.parse(JSON.stringify(save)), level: 12, learned: ['doubleShot', 'multiShot', 'snipe'], quickSlots: ['doubleShot', 'multiShot', 'snipe'], skillLevels: { doubleShot: 3, multiShot: 2, snipe: 1 }, skillPoints: 0 };
+  const migrated = parseSave(legacy);
+  assert.deepEqual(migrated.learned, ['multiShot']);
+  assert.deepEqual(migrated.quickSlots, [null, 'multiShot', null], '남은 스킬은 원래 자리에 그대로');
+  assert.deepEqual(migrated.skillLevels, { multiShot: 2, bowMastery: 1 }, '남은 스킬·패시브는 그대로');
+  // 6층 12레벨 총량 37pt − 남은 랭크(multiShot 2 + bowMastery 1) 3pt = 34pt가 **가용**으로 남는다.
+  assert.equal(migrated.skillPoints, 12 * 3 + 1 - 3, '없어진 스킬의 랭크만큼 SP가 되돌아온다');
 });
 
 test('전사 세이브는 직업 필드가 생겨도 장비·진행이 그대로 보존된다', () => {
@@ -63,22 +71,22 @@ test('전사 세이브는 직업 필드가 생겨도 장비·진행이 그대로
   assert.equal(loaded.equipment.weapon.stats.attack, 99);
 });
 
-test('궁수는 액티브 8종·패시브 3종을 따로 가지며 전사 목록을 섞지 않는다', () => {
-  assert.equal(archerSkillOrder.length, 8);
+test('궁수는 액티브 6종·패시브 3종을 따로 가지며 전사 목록을 섞지 않는다', () => {
+  assert.equal(archerSkillOrder.length, 6);
   assert.equal(archerPassiveOrder.length, 3);
-  assert.equal(skillOrder.length, 8);
-  assert.deepEqual(archerSkillOrder.map(id => id), ['doubleShot', 'multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'snipe', 'stormVolley', 'arrowRain']);
+  assert.equal(skillOrder.length, 7);
+  assert.deepEqual(archerSkillOrder.map(id => id), ['multiShot', 'pierceShot', 'iceArrow', 'hawkEye', 'stormVolley', 'arrowRain']);
   assert.deepEqual(archerPassiveOrder, ['bowMastery', 'swiftStep', 'hawkSight']);
   for (const id of archerSkillOrder) { assert(skills[id].name.length > 0); assert(skills[id].range >= 200); }
   for (const id of archerPassiveOrder) assert(passives[id].description.length > 0);
   // 궁수 세이브의 퀵슬롯은 궁수 스킬만 받는다.
   const save = archerSave();
-  const slots = normalizeQuickSlots(['doubleShot', 'slash2', 'snipe'], ['doubleShot', 'slash2', 'snipe'], 'archer');
-  assert.deepEqual(slots, ['doubleShot', null, 'snipe']);
-  save.learned = ['doubleShot', 'snipe'];
-  assert.deepEqual(availableSkills(save), ['doubleShot', 'snipe']);
-  save.quickSlots = ['doubleShot', null, null];
-  assert.deepEqual(availableSkills(save), ['snipe']);
+  const slots = normalizeQuickSlots(['multiShot', 'slash2', 'pierceShot'], ['multiShot', 'slash2', 'pierceShot'], 'archer');
+  assert.deepEqual(slots, ['multiShot', null, 'pierceShot']);
+  save.learned = ['multiShot', 'pierceShot'];
+  assert.deepEqual(availableSkills(save), ['multiShot', 'pierceShot']);
+  save.quickSlots = ['multiShot', null, null];
+  assert.deepEqual(availableSkills(save), ['pierceShot']);
 });
 
 
@@ -162,7 +170,7 @@ test('직업별 사거리 간격은 궁수 > 마법사 > 전사(90) 순서다', 
   assert(archerStopRange > mageStopRange && mageStopRange > 90, '정지 거리: 궁수 > 마법사 > 전사');
 });
 
-test('궁수 스킬 8종은 화살·화살비 이펙트를 만들고 피해를 준다', () => {
+test('궁수 스킬 6종은 화살·화살비 이펙트를 만들고 피해를 준다', () => {
   for (const id of archerSkillOrder) {
     const save = archerSave();
     save.learned = [id]; save.quickSlots = [id, null, null];

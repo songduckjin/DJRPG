@@ -8,7 +8,7 @@ import type { CombatEngine } from '../combat/engine';
 import { equipmentImage, isEquipment, type Item, type Rarity } from '../items';
 import { LOOT_DEPTH, LOOT_GAP, LOOT_REST_SECONDS, lootAbsorbPoint, lootAbsorbProgress, lootRestSpots, type LootDrop } from '../loot';
 import { heroBodyFraction } from './heroScale';
-import type { GameView } from '../render';
+import { fieldArtScale, type GameView } from '../render';
 
 /** Grade ink of a ground drop: the same saturated colours the dungeon uses, so an equipment or skill
  *  book drop reads as its grade at a glance. A coin carries no outer light at all. */
@@ -151,6 +151,8 @@ function attachArt(view: GameView, body: Container, gold: boolean, item: Item | 
  *  visible on the ground instead of looking swallowed. */
 export function drawLoot(this: GameView, world: CombatEngine, project: (x: number, y: number) => [number, number], time: number, dt: number): void {
   const h = this.app.screen.height, viewport={width:this.app.screen.width,height:h};
+  // 넓은 필드(2026-12-13) — 드랍 아이콘도 몸·몹과 같은 0.72배다(등급 테두리는 그대로).
+  const artScale = fieldArtScale(this);
   const [heroX, heroY] = project(world.player.x, world.player.y);
   const heroH = Math.max(48, h * heroBodyFraction);
   const rx = Math.max(40, heroH * .5), ry = heroH + 8, reach = Math.max(120, heroH * 2 + 8);
@@ -179,6 +181,7 @@ export function drawLoot(this: GameView, world: CombatEngine, project: (x: numbe
       const [startX, startY] = from ? project(from.x, from.y) : [groundX, groundY];
       const toss = tossOf(Math.hypot(spot.x - startX, spot.y - startY), reducedMotion);
       const body = new Container();
+      body.scale.set(artScale);
       body.zIndex = info.gold ? LOOT_DEPTH.gold : LOOT_DEPTH.item;
       const art = attachArt(this, body, info.gold, info.item, info.gold ? 0xf3c14b : lootInk[info.item!.rarity]);
       const glow=body.children.find(child=>child.label==='loot-grade-glow') as Sprite|undefined;
@@ -226,7 +229,7 @@ export function drawLoot(this: GameView, world: CombatEngine, project: (x: numbe
     if (pull > 0) {
       const point = lootAbsorbPoint({ x, y: y - view.h }, { x: heroX, y: heroY - heroH * .4 }, pull, index % 2 ? 10 : -10);
       view.body.position.set(point.x, point.y);
-      view.body.scale.set(1 - .55 * pull * pull);
+      view.body.scale.set(artScale * (1 - .55 * pull * pull));
       view.body.alpha = 1 - .9 * pull;
       this.glow.circle(heroX, heroY - heroH * .35, 34 + Math.sin(pull * Math.PI) * 22).stroke({ color: 0xffd9a0, width: 2, alpha: .45 * (1 - pull) });
     } else {

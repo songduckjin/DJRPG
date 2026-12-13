@@ -4,7 +4,7 @@
  * 대장님·송덕진 님 양측 확정 사양(`downloads/djrpg_offline_rework/proposal.md`):
  *  ① 접속·방치 부활 대기 5초(입문 1~4층 면제 0초) — 양쪽이 같은 상수를 쓴다.
  *  ② 방치 처치 수에 체력·방어·회피·피흡·체력회복과 사망 손실을 반영하고, 보스전도 회피·피흡·회복을 본다.
- *  ③ 스킬 위력은 엔진과 한 표(`SKILL_HIT_POWER`)를 쓴다 — 하드코딩 사본 금지(파워 스트라이크 ×5.5).
+ *  ③ 스킬 위력은 엔진과 한 표(`SKILL_HIT_POWER`)를 쓴다 — 하드코딩 사본 금지(디스트로이 스윙 ×2.7).
  *  ④ 층간 형평성 `안 A` — 마리당 금화·경험치를 몹 HP에 비례해 올린다.
  *  ⑤ 「층 선택」 창 1안 — 시간당 처치 수·`★ 최다`·`▼N%`(계산은 `offline.ts`, 그리는 건 `floorModal.ts`).
  */
@@ -132,24 +132,24 @@ test('보스전도 회피·피흡·체력회복을 반영한다 — 받는 피�
   function absClose(x, y) { return Math.abs(x - y) < 1e-9; }
 });
 
-test('스킬 위력은 엔진과 한 표 — 방치도 파워 스트라이크 ×5.5를 쓴다(하드코딩 사본 없음)', () => {
-  assert.equal(SKILL_HIT_POWER.power, 5.5, '파워 스트라이크 ×5.5');
-  assert.equal(SKILL_HIT_POWER.snipe, 6.5);
-  assert.equal(skillCastScale('power', 1), 5.5, '스킬 추천 순위(시전 계수)도 같은 표를 쓴다');
+test('스킬 위력은 엔진과 한 표 — 방치도 디스트로이 스윙 ×2.7을 쓴다(하드코딩 사본 없음)', () => {
+  assert.equal(SKILL_HIT_POWER.destroy, 2.7, '디스트로이 스윙 ×2.7');
+  assert.equal(SKILL_HIT_POWER.meteorStrike, 3.6);
+  assert.equal(skillCastScale('destroy', 1), 2.7, '스킬 추천 순위(시전 계수)도 같은 표를 쓴다');
   const save = freshSave('male', 'warrior');
   save.level = 17;
-  save.learned = ['power']; save.passives = []; save.skillLevels = { power: 1 }; save.quickSlots = ['power', null, null];
+  save.learned = ['destroy']; save.passives = []; save.skillLevels = { destroy: 1 }; save.quickSlots = ['destroy', null, null];
   save.equipment = { weapon: item('weapon', { attack: 300 }) };
   const stats = totalStats(save);
   const basic = stats.attack * formulas.basicAttackPower
     * (1 + Math.min(formulas.CRIT_CHANCE_CAP, Math.max(0, stats.crit)) / 100 * (formulas.critDamageScale(effectiveExtraOptions(save.equipment).critDmgPct) - 1))
     / formulas.attackInterval('warrior', stats.speed);
-  const expected = basic + stats.attack * 5.5 * skillDamageScale(1) / skills.power.cooldown;
-  assert(Math.abs(offline.offlineHeroDps(save) - expected) < 1e-6, '방치 DPS가 엔진 배율 ×5.5로 계산된다');
+  const expected = basic + stats.attack * 2.7 * skillDamageScale(1) / skills.destroy.cooldown;
+  assert(Math.abs(offline.offlineHeroDps(save) - expected) < 1e-6, '방치 DPS가 엔진 배율 ×2.7로 계산된다');
   // 사본이 다시 생기지 않게 소스를 직접 본다 — 엔진·방치는 `SKILL_HIT_POWER`를 읽는다.
   const engine = readFileSync(new URL('../src/game/combat/engine.ts', import.meta.url), 'utf8');
   const source = readFileSync(new URL('../src/game/offline.ts', import.meta.url), 'utf8');
-  assert.match(engine, /attack \* SKILL_HIT_POWER\.power \* damageScale/);
+  assert.match(engine, /attack \* SKILL_HIT_POWER\.destroy \* damageScale/);
   assert.match(source, /SKILL_HIT_POWER\[id\]/);
   assert.doesNotMatch(source, /power:\s*4\b/, '옛 ×4 사본이 남아 있지 않다');
 });

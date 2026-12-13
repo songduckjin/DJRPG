@@ -1,5 +1,5 @@
 import type { Save } from './store';
-import { iceBoltProfile, jobOrDefault, skillDamageScale, skillDuration, skillOrderFor, skills, SKILL_HIT_POWER, type Job, type SkillId } from './skills';
+import { jobOrDefault, skillDamageScale, skillDuration, skillOrderFor, skills, SKILL_HIT_POWER, type Job, type SkillId } from './skills';
 import { multiShotPattern } from './battle/skillAreas';
 export type QuickSlots = [SkillId | null, SkillId | null, SkillId | null];
 export function normalizeQuickSlots(raw: unknown, learned: SkillId[], job: Job = 'warrior'): QuickSlots {
@@ -32,12 +32,12 @@ export function unequipSkill(save: Save, id: SkillId): { ok: boolean; message: s
  * 고위력·광역·연타 공격 스킬로 채운다. 목록에 없는 스킬(다른 직업)은 추천 대상이 아니다.
  */
 export const recommendedLoadouts: Record<Job, { buff: SkillId; attacks: SkillId[] }> = {
-  // 전사: 블러드 레이지(공격·공속·이속) + 회전참격(360° 광역) + 파워 스트라이크(최고 위력 단일)
-  warrior: { buff: 'warcry', attacks: ['hell', 'power', 'destroy', 'crushing', 'spin', 'slam', 'slash2'] },
+  // 전사: 블러드 레이지(공격·공속·이속) + 회전참격(360° 광역) + 디스트로이 스윙(전방 검기)
+  warrior: { buff: 'warcry', attacks: ['hell', 'destroy', 'crushing', 'spin', 'slam', 'slash2'] },
   // 궁수: 호크아이 + 폭풍 연사(6발 연타) + 애로우 레인(광역 화살비)
-  archer: { buff: 'hawkEye', attacks: ['stormVolley', 'arrowRain', 'snipe', 'pierceShot', 'multiShot', 'iceArrow', 'doubleShot'] },
+  archer: { buff: 'hawkEye', attacks: ['stormVolley', 'arrowRain', 'pierceShot', 'multiShot', 'iceArrow'] },
   // 마법사: 아케인 실드 + 워터 캐논(전방 지속 수류) + 메테오 스트라이크(넓은 폭발)
-  mage: { buff: 'arcaneShield', attacks: ['arcaneOverlord', 'meteorStrike', 'manaBurst', 'chainLightning', 'fireBolt', 'iceBolt', 'frostNova'] }
+  mage: { buff: 'arcaneShield', attacks: ['arcaneOverlord', 'meteorStrike', 'chainLightning', 'fireBolt', 'frostNova'] }
 };
 
 /** 세이브의 스킬 레벨(1~30). `store.ts`를 런타임으로 부르지 않으려고 같은 정규화만 여기서 한다(store가 이 모듈을 import한다). */
@@ -87,11 +87,9 @@ export function skillCastScale(id: SkillId, level = 1): number {
     case 'slam': return hit + (duration > .45 ? .55 : 0);   // 발동 + 0.45초 뒤 추가 타
     case 'hell': return hit + .6 * repeats(.4, .4);         // 360° 회전 베기 + 되풀이 타격
     case 'spin': return hit + .65 * repeats(.45, .45);
-    case 'doubleShot': return hit * 2;
     case 'multiShot': return hit * multiShotPattern(lv).count;
     case 'stormVolley': return hit * 6;
     case 'arrowRain': return hit * repeats(.12, .4);
-    case 'iceBolt': return iceBoltProfile(lv).power / skillDamageScale(lv);
     default: return hit;                                    // 한 번에 한 마리(파이어 볼트는 여러 발 합계)
   }
 }

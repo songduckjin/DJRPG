@@ -55,14 +55,14 @@ const withDocument = run => {
 
 test('빈 스킬 원 팝업은 장착 가능한 스킬만 초당 딜량 순으로 보여 준다(작업 245)', () => withDocument(() => {
   const ui = uiFixture('warrior');
-  ui.world.save.learned = ['slash2', 'slam', 'warcry', 'power'];
+  ui.world.save.learned = ['slash2', 'slam', 'warcry', 'destroy'];
   ui.world.save.quickSlots = ['warcry', null, 'hell'];
   pressSkillSlot.call(ui, 1);
   const list = rows(ui.root);
   // 이미 장착된 warcry·hell, 미습득 스킬, 패시브·스킬북은 목록에 없다.
-  assert.deepEqual(list.map(row => row.dataset.skill), ['power', 'slash2', 'slam']);
+  assert.deepEqual(list.map(row => row.dataset.skill), ['slash2', 'slam', 'destroy']);
   assert.deepEqual(list.map(row => row.attrs['aria-label']), [
-    '파워 스트라이크 추천 · 2번 원에 장착', '이단참 · 2번 원에 장착', '와일드 스탬프 · 2번 원에 장착'
+    '이단참 추천 · 2번 원에 장착', '와일드 스탬프 · 2번 원에 장착', '디스트로이 스윙 · 2번 원에 장착'
   ]);
   const badge = badges(ui.root);
   assert.equal(badge.length, 1, '추천 배지는 맨 위 한 줄에만');
@@ -71,7 +71,7 @@ test('빈 스킬 원 팝업은 장착 가능한 스킬만 초당 딜량 순으�
   assert(!list[1].className.includes('is-recommended'));
   // 요약 줄에 레벨·위력·쿨타임이 함께 읽힌다.
   const summary = walk(list[0]).find(node => node.tag === 'small');
-  assert.match(summary.textContent, /Lv\.1 · 위력 \+0% · 쿨 6초/);
+  assert.match(summary.textContent, /Lv\.1 · 위력 \+0% · 쿨 4초/);
   assert.equal(ui.opened, undefined, '전체 스킬 창은 열지 않는다');
 }));
 
@@ -88,15 +88,15 @@ test('1번 원은 직업 버프가 추천 1순위다(작업 245)', () => withDoc
 
 test('줄을 누르면 그 원에 바로 장착하고 팝업을 닫는다(작업 245)', () => withDocument(() => {
   const ui = uiFixture('archer');
-  ui.world.save.learned = ['doubleShot', 'multiShot', 'hawkEye'];
+  ui.world.save.learned = ['multiShot', 'iceArrow', 'hawkEye'];
   openSkillPicker.call(ui, 2);
   const list = rows(ui.root);
-  assert.deepEqual(list.map(row => row.dataset.skill), ['multiShot', 'doubleShot', 'hawkEye'], '버프는 공격 뒤');
+  assert.deepEqual(list.map(row => row.dataset.skill), ['multiShot', 'iceArrow', 'hawkEye'], '버프는 공격 뒤');
   list[0].onclick();
   assert.deepEqual(ui.world.save.quickSlots, [null, null, 'multiShot']);
   assert.equal(ui.root.querySelector('.skill-picker'), undefined, '팝업이 닫힌다');
   assert.equal(ui.changes(), 1, '저장·HUD 갱신');
-  assert.match(ui.messages.at(-1), /더블 샷|멀티 샷/);
+  assert.match(ui.messages.at(-1), /멀티 샷/);
   assert.match(ui.messages.at(-1), /장착했습니다/);
 }));
 

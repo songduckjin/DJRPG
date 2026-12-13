@@ -50,7 +50,7 @@ test('Pixi scene integration keeps layers below actors, resizes, honors reduced 
   stage.addChild(floor,glow,actors);
   const view={floor,ambientLayer:new Container(),wastelandPlayer:{x:0,y:0},app:{stage,screen:{width:540,height:914},ticker:{add(fn){updates.add(fn);},remove(fn){updates.delete(fn);}}}};
   try{
-    mountAmbientScene(view,'wasteland',texture,wastelandLayout,{deform:true,anchors:fires});mountAmbientScene(view,'wasteland',texture,wastelandLayout,{deform:true,anchors:fires});assert.equal(stage.children.length,4);assert.equal(updates.size,1);assert.equal(floor.visible,false);
+    mountAmbientScene(view,'wasteland',texture,wastelandLayout,{deform:true,anchors:fires});mountAmbientScene(view,'wasteland',texture,wastelandLayout,{deform:true,anchors:fires});assert.equal(stage.children.length,4);assert.equal(updates.size,1);assert.equal(floor.visible,true,'바닥 타일은 그림 뒤 base 로 남는다(넓은 필드의 빈 자리를 채운다)');
     const [mesh,sparks]=view.ambientLayer.children;assert.equal(stage.children[1],view.ambientLayer);assert.equal(mesh.label,'animated-scene-wasteland');assert.equal(sparks.label,'scene-embers-wasteland');assert.equal(stage.children[3],actors);assert.equal(mesh.scale.x,wastelandLayout(540,914).scaleX);
     view.app.screen={width:360,height:780};view.wastelandPlayer={x:40,y:0};for(const update of updates)update({deltaMS:34});
     const moved=wastelandLayout(360,780,view.wastelandPlayer);

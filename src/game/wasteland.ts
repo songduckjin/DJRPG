@@ -76,6 +76,9 @@ export function placeFieldScene(view: GameView, player = { x: 0, y: 0 }, floor =
   view.floor.width = width; view.floor.height = height;
   view.floor.tileScale.set(layout.scaleX, layout.scaleY);
   view.floor.tilePosition.set(layout.offsetX, layout.offsetY);
+  // 바닥 타일은 **황무지의 base**다(모래 타일이 화면을 늘 채운다). 성 안은 성 그림이 화면을 덮으므로
+  // 타일을 끄고, 그림 밖으로 나가는 자리는 구역의 어둠으로 가린다(`drawVignette`·`drawLighting`).
+  view.floor.tint = zone ? 0x2b2530 : 0xffffff;
   view.ambientLayer.position.set(layout.offsetX, layout.offsetY);
   view.terrainLayer.visible = false;
 }

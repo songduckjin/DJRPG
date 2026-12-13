@@ -79,23 +79,9 @@ export function drawSkillVfx(this: GameView, world: CombatEngine, effect: Effect
     if (effect.kind === 'chainCast') return true;
     if (effect.kind === 'chainArc') { drawChainArc.call(this, effect, x, y, t); return true; }
     if (effect.kind === 'iceBurst') { drawIceBurst.call(this, effect, x, y, t); return true; }
-    if (effect.kind === 'iceOrb') { drawIceOrb.call(this, effect, x, y, t); return true; }
-    if (effect.kind === 'iceShard') { drawIceShard.call(this, effect, x, y, t); return true; }
     if (effect.kind === 'frostStun') { drawFrostStun.call(this, effect, x, y, t); return true; }
-    if (effect.kind === 'manaShield' || effect.kind === 'manaShieldHit') { drawManaShield.call(this, effect, x, y, t); return true; }
+    if (effect.kind === 'manaShieldHit') { drawManaShield.call(this, effect, x, y, t); return true; }
     if (effect.kind === 'waterCannon') { drawWaterCannon.call(this, effect, x, y, t, time); return true; }
-    if (effect.kind === 'snipeMark') {
-      const cy = y - 46, radius = 24 - t * 5, alpha = Math.min(1, (1 - t) * 3);
-      this.glow.circle(x, cy, radius + 5).stroke({ color: 0xff2929, width: 5, alpha: .2 * alpha });
-      this.effects.circle(x, cy, radius).stroke({ color: 0xe83432, width: 2.5, alpha });
-      this.effects.moveTo(x - radius - 7, cy).lineTo(x - 7, cy)
-        .moveTo(x + 7, cy).lineTo(x + radius + 7, cy)
-        .moveTo(x, cy - radius - 7).lineTo(x, cy - 7)
-        .moveTo(x, cy + 7).lineTo(x, cy + radius + 7)
-        .stroke({ color: 0xff4140, width: 2, alpha });
-      this.effects.circle(x, cy, 2.5).fill({ color: 0xff3939, alpha });
-      return true;
-    }
     if (effect.kind === 'impactArea') {
       const { x: rx, y: ry } = projectedAreaRadii(effect.radius ?? 0);
       const color = effect.variant === 'fire' ? 0xff8a3c : effect.variant === 'frost' ? 0xbfe6ff : effect.variant === 'chain' ? 0xd0b4ff : 0xffcf8a;
@@ -174,17 +160,17 @@ export function drawSkillVfx(this: GameView, world: CombatEngine, effect: Effect
     if (effect.kind === 'hit' || effect.kind === 'death' || effect.kind === 'evade' || effect.kind === 'heal' || effect.kind === 'enemyStrike') return false;
     if (effect.kind === 'spin') { this.drawDragon(effect, x, y, t, time); return true; }
     // `hell`(회전참격)은 위에서 전용 이펙트로 처리한다(작업 215).
-    const art: Art = effect.kind === 'slam' ? 'fxSlam' : effect.kind === 'crushing' ? 'fxCrushing' : effect.kind === 'power' ? 'fxPower' : effect.kind === 'destroy' ? 'fxDestroy' : 'fxSlash';
+    const art: Art = effect.kind === 'slam' ? 'fxSlam' : effect.kind === 'crushing' ? 'fxCrushing' : effect.kind === 'destroy' ? 'fxDestroy' : 'fxSlash';
     let sprites = this.vfxSprites.get(effect);
     if (!sprites) {
       const sprite = new Sprite(this.textures[art]);
       sprite.anchor.set(.5);
-      sprite.blendMode = effect.kind === 'slam' || effect.kind === 'power' ? 'normal' : 'add';
+      sprite.blendMode = effect.kind === 'slam' ? 'normal' : 'add';
       (effect.kind === 'slam' ? this.groundVfx : this.skillVfx).addChild(sprite);
       sprites = [sprite];
       this.vfxSprites.set(effect, sprites);
     }
-    const size = effect.kind === 'destroy' ? 190 : effect.kind === 'crushing' ? 245 : effect.kind === 'power' ? 165 : 150;
+    const size = effect.kind === 'destroy' ? 190 : effect.kind === 'crushing' ? 245 : 150;
     for (const sprite of sprites) {
       if (effect.kind === 'slam') {
         const radius = projectedAreaRadii(skillArea('slam', effect.level ?? 1).radius!);
@@ -209,18 +195,6 @@ export function drawSkillVfx(this: GameView, world: CombatEngine, effect: Effect
         sprite.rotation = 0;
         sprite.alpha = .95 * swing;
         sprite.tint = 0xb1d8ff;
-        continue;
-      }
-      if (effect.kind === 'power') {
-        const drop = Math.min(1, t * 5);
-        sprite.anchor.set(.5, .86);
-        sprite.position.set(x, y - 35 + drop * 30);
-        const scale = 190 / sprite.texture.width * (.76 + drop * .24);
-        sprite.scale.set(scale);
-        sprite.rotation = 0;
-        sprite.alpha = Math.min(1, t * 12) * Math.min(1, (1 - t) * 2.4);
-        sprite.tint = 0xffffff;
-        if (drop >= 1) this.ground.ellipse(x, y, 22 + (t - .2) * 65, 11 + (t - .2) * 32).stroke({ color: 0xffd06c, width: 2.5, alpha: .65 * (1 - t) });
         continue;
       }
       const phase = t;
@@ -356,7 +330,7 @@ export function drawWhirlSlash(this: GameView, effect: Effect, x: number, y: num
   }
 
 const arrowColors: Record<NonNullable<Effect['variant']>, number> = {
-  normal: 0xe1e5df, ice: 0xa8dcff, pierce: 0xf0f3ef, snipe: 0xffffff, volley: 0xd8ddd6,
+  normal: 0xe1e5df, ice: 0xa8dcff, pierce: 0xf0f3ef, volley: 0xd8ddd6,
   // 마법사 탄환(작업 198) — 남성은 푸른 마력, 여성은 붉은 화염, 스킬은 속성별 색을 쓴다.
   arcane: 0x8fb4ff, fire: 0xff7a3c, frost: 0xbfe6ff, chain: 0xd0b4ff, meteor: 0xffb266
 };
@@ -386,14 +360,12 @@ export function drawArrow(this: GameView, effect: Effect, x: number, y: number, 
     }
     const sprite = sprites[0];
     // 52px는 모바일 미리보기에서 활의 보이는 길이에 맞춘다. 고해상도 원본을 축소해 결을 보존한다.
-    const length = effect.variant === 'snipe' ? 58 : effect.variant === 'pierce' ? 55 : 52;
+    const length = effect.variant === 'pierce' ? 55 : 52;
     sprite.scale.set(length / sprite.texture.width);
     sprite.position.set(px, py);
     sprite.rotation = angle;
-    sprite.tint = effect.variant === 'snipe' ? 0xffb5ac : 0xffffff;
+    sprite.tint = 0xffffff;
     if (effect.variant === 'ice') this.glow.circle(px, py, 9).fill({ color: 0x7fd6ff, alpha: .2 });
-    if (effect.variant === 'snipe' && progress > 0) this.glow.moveTo(px - Math.cos(angle) * 48, py - Math.sin(angle) * 48)
-      .lineTo(px, py).stroke({ color: 0xe83230, width: 3, alpha: .3 });
   }
 
 /**
@@ -445,7 +417,7 @@ export function drawMagicBolt(this: GameView, effect: Effect, x: number, y: numb
 /** 마법 폭발·메테오 — 대상 지점이 예고 뒤에 터진다(작업 198). */
 export function drawBurst(this: GameView, effect: Effect, x: number, y: number, t: number, time: number): void {
     const color = effect.variant === 'meteor' ? 0xffa04a : 0x9ab8ff;
-    const { x: radius } = projectedAreaRadii(effect.radius ?? skillArea(effect.variant === 'meteor' ? 'meteorStrike' : 'manaBurst', effect.level ?? 1).radius!);
+    const { x: radius } = projectedAreaRadii(effect.radius ?? skillArea('meteorStrike', effect.level ?? 1).radius!);
     if (effect.source === 'meteorStrike') {
       const impactAt = METEOR_IMPACT_PROGRESS;
       if (t < impactAt) {
@@ -512,38 +484,6 @@ export function drawBurst(this: GameView, effect: Effect, x: number, y: number, 
           }
           this.ground.closePath().stroke({ color: 0xc6a07a,
             width: (18 - p * 8) * (effect.radius ?? 110) / 110, alpha: alpha * .55 });
-        }
-      }
-      return;
-    }
-    if (effect.source === 'manaBurst') {
-      const charge = Math.min(1, t * 2), inner = radius * .4;
-      if (t < .5) {
-        this.ground.ellipse(x, y, radius, radius * .5).stroke({ color: 0x8874d7, width: 1.5, alpha: .18 + charge * .3 });
-        this.ground.ellipse(x, y, inner * (1.3 - charge * .3), inner * (1.3 - charge * .3) * .5)
-          .stroke({ color: 0xcabaff, width: 2.4, alpha: .45 + charge * .4 });
-        this.glow.circle(x, y - 28, 9 + charge * 13).fill({ color: 0x8c6dff, alpha: .13 + charge * .2 });
-        this.effects.circle(x, y - 28, 3 + charge * 5).fill({ color: 0xf4edff, alpha: .55 + charge * .4 });
-        for (let index = 0; index < (reducedMotion() ? 4 : 8); index++) {
-          const angle = index * Math.PI / 4 + time * 1.7;
-          const dist = radius * (.8 - charge * .55);
-          this.effects.circle(x + Math.cos(angle) * dist, y - 28 + Math.sin(angle) * dist * .6, 2.2)
-            .fill({ color: 0xcbb9ff, alpha: .35 + charge * .5 });
-        }
-      } else {
-        const burst = (t - .5) * 2, fade = 1 - burst;
-        this.glow.ellipse(x, y - 24, radius * (.4 + burst * .8), radius * (.25 + burst * .55))
-          .fill({ color: 0x8c6dff, alpha: .3 * fade });
-        this.ground.ellipse(x, y, inner + (radius - inner) * burst, (inner + (radius - inner) * burst) * .5)
-          .stroke({ color: 0xd9caff, width: 4 - burst * 2.5, alpha: .9 * fade });
-        this.effects.circle(x, y - 26, 17 + burst * 22).fill({ color: 0xbfa7ff, alpha: .24 * fade });
-        this.effects.circle(x, y - 26, 7 + burst * 11).fill({ color: 0xffffff, alpha: .75 * fade });
-        for (let index = 0; index < (reducedMotion() ? 0 : 12); index++) {
-          const angle = index * 2.39996;
-          const dist = radius * (.2 + burst * .9);
-          const px = x + Math.cos(angle) * dist, py = y - 26 + Math.sin(angle) * dist * .55;
-          this.effects.moveTo(px - Math.cos(angle) * 5, py - Math.sin(angle) * 3).lineTo(px, py)
-            .stroke({ color: index % 3 ? 0xae99ee : 0xf7f1ff, width: 1.7, alpha: .7 * fade });
         }
       }
       return;
@@ -725,42 +665,6 @@ export function drawArrowRain(this: GameView, effect: Effect, x: number, y: numb
       if (fall > .9) this.effects.circle(ax, ay, 3 + Math.sin(time * 30 + index) * .6)
         .fill({ color: 0xc99c66, alpha: .28 * (1 - t) });
     }
-  }
-
-/** 아이스 볼트 — 전진하는 구슬에서 레벨별 눈 결정을 사방으로 내보낸다. */
-export function drawIceOrb(this: GameView, effect: Effect, x: number, y: number, t: number): void {
-    const cy = y - 38, fade = Math.min(1, (1 - t) * 5);
-    let sprites = this.vfxSprites.get(effect);
-    if (!sprites) {
-      const orb = new Sprite(this.textures.fxMageIceOrb);
-      orb.anchor.set(.5);
-      this.skillVfx.addChild(orb);
-      sprites = [orb];
-      this.vfxSprites.set(effect, sprites);
-    }
-    const orb = sprites[0];
-    orb.position.set(x, cy);
-    orb.scale.set((80 - t * 11) / orb.texture.width);
-    orb.alpha = fade;
-    this.glow.circle(x, cy, 23 + Math.sin(effect.age * 9) * 2).fill({ color: 0x8cdcff, alpha: .15 * fade });
-  }
-
-/** 구슬에서 떨어져 나온 고드름은 반경 제한 없이 각자 직선으로 날아간다. */
-export function drawIceShard(this: GameView, effect: Effect, x: number, y: number, t: number): void {
-    const angle = Math.atan2((Math.cos(effect.angle) + Math.sin(effect.angle)) * .43,
-      (Math.cos(effect.angle) - Math.sin(effect.angle)) * .86);
-    const ux = Math.cos(angle), uy = Math.sin(angle), nx = -uy, ny = ux;
-    const cy = y - 38, alpha = Math.min(1, (1 - t) * 5);
-    this.glow.moveTo(x - ux * 18, cy - uy * 18).lineTo(x, cy)
-      .stroke({ color: 0x79cfff, width: 5, alpha: .19 * alpha });
-    this.effects.moveTo(x + ux * 13, cy + uy * 13)
-      .lineTo(x + nx * 3, cy + ny * 3)
-      .lineTo(x - ux * 9, cy - uy * 9)
-      .lineTo(x - nx * 3, cy - ny * 3)
-      .closePath().fill({ color: 0x75caef, alpha: .93 * alpha });
-    this.effects.moveTo(x + ux * 12, cy + uy * 12)
-      .lineTo(x - ux * 7, cy - uy * 7)
-      .stroke({ color: 0xf1fdff, width: 1.4, alpha });
   }
 
 /** 체인 라이트닝 — 각 전이 대상 사이를 별도의 짧은 번개가 순서대로 잇는다. */

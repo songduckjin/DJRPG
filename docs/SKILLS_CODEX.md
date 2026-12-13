@@ -17,12 +17,16 @@
 | 스킬북 합성 | `src/game/skillSynth.ts`(`SYNTH_BOOK_COST`=5·`synthMaterials`·`synthCapacity`·`synthesizeSkillBooks`) |
 | 합성 UI·연출 | `src/ui/modals/synthModal.ts`·`src/styles/modals.css`(`.synth-*`) |
 | 퀵슬롯 UI·스킬 그림·스킬북 사용 | `src/ui/skillLoadout.ts`(빈 원 선택 팝업)·`src/ui/skillFeedback.ts`·`src/ui/skillArtwork.ts`·`src/ui/skillBooks.ts`(`skillUpgradeInfo`·`upgradeSkill`·`renderSkillBooks` — 스킬북 탭 전용) |
-| 서버 스킬북 ID 단일 목록 | `server/skill-ids.mjs`(33종) — `tests/skillbook-server.test.mjs`가 `skills.ts`와 대조 |
+| 스킬 코드 사전 | `server/core/commonCodes.seed.mjs` `SKILL` — 살아 있는 28종 + 단종 5종(`DEPRECATED`). `tests/common-codes.test.mjs`가 활성 코드를 `skills.ts`와 대조 |
 | 도감 | `src/game/codex.ts`(`codexEntryStates`·`filterCodexEntryStates`·`codexGroupTotals`)·`src/ui/modals/codexModal.ts`·`src/styles/codex.css` |
 
 ## 불변 규칙
 
-- **직업 3종**: 전사·궁수·마법사. 직업별 액티브 8 + 패시브 3 = 11종, 전체 스킬북 33종.
+- **직업 3종**: 전사·궁수·마법사. **2026-12-13 1차 스킬 정리**로 액티브는 전사 7 · 궁수 6 · 마법사 6이고, 패시브 3종씩 모두 28종이 살아 있다(단종 5종은 코드 사전에 `DEPRECATED`로만 남는다).
+  - 전사: `slash2`(이단참)·`slam`(와일드 스탬프)·`warcry`(블러드 레이지)·`destroy`(디스트로이 스윙)·`hell`(회전참격)·`crushing`(딜레이 크러싱)·`spin`(드래곤 트위스터) / 삭제 `power`(파워 스트라이크)
+  - 궁수: `multiShot`·`pierceShot`·`iceArrow`·`hawkEye`·`stormVolley`·`arrowRain` / 삭제 `doubleShot`(더블 샷)·`snipe`(저격 일격)
+  - 마법사: `fireBolt`·`chainLightning`·`frostNova`·`arcaneShield`·`meteorStrike`·`arcaneOverlord`(워터 캐논) / 삭제 `iceBolt`(아이스 볼트)·`manaBurst`(마력 폭발)
+  - **2차 전직은 추후 완전히 새로운 스킬로 추가**하므로 삭제분을 2차로 옮기지 않는다. 세이브 호환: `parseSave`가 삭제된 id를 걸러 내고, 그 랭크만큼 SP를 **환급**한다(`retiredRanks > 0`이면 `skillPoints`를 다시 계산).
 - **타격 범위**: `skillArea(id, level)`이 시전 거리(`skillRange`)와 피해 반경·각도·투사체 착탄 반경을 한 곳에서 준다. 원형 바닥 표시는 월드 반경을 아이소 투영(`projectedAreaRadii`)해 그린다. 투사체는 도착 뒤 같은 반경의 바닥 피드백을 낸다. 장식 이펙트는 타격 판정에 영향을 주지 않고 최근 160개로 제한한다. 모션 감소 설정에서는 장식 입자를 줄인다.
 - **이단참**: 두 검기는 반대 대각선으로 겹쳐 X자를 만들고, 두 타격은 전방 길이 Lv.1 130px(레벨당 +4px) × 폭 180px 사각형을 각각 다시 판정한다. 같은 사각형 바닥선을 VFX 스튜디오와 게임 화면에 그린다.
 - **와일드 스탬프**: 캐릭터는 공중으로 뜨지 않는다. 고해상도 투명 바닥 에셋 `fx_wild_stamp_lava_v2.png`가 갈라진 흙과 틈의 용암을 표시하고, 영웅보다 뒤 레이어에 놓는다. 기존 `fx_wild_stamp.png`는 딜레이 크러싱 전용으로 남긴다. 타격은 자신 중심 원형 반경 Lv.1 90px, 레벨당 +4px(Lv.10 126px)이며, 균열 그림은 투영된 타격 경계와 같은 크기로 그린다. 지속시간은 Lv.1 0.8초, 레벨당 +0.12초(Lv.10 1.88초)다. 둔화·밀치기 수치는 그대로다.
@@ -53,7 +57,7 @@
 - **퀵슬롯 3칸**: `normalizeQuickSlots`가 모르는 스킬·직업 불일치를 걸러 낸다. 직업을 바꾸면 퀵슬롯이 그 직업 기준으로 정규화된다.
 - **첫 스킬 장착 안내**: 새 캐릭터가 습득한 첫 액티브 스킬을 빈 원에 끼우도록 이끄는 입문 안내는 `docs/TUTORIAL.md`가 단일 기준이다(완료 판정 = `quickSlots`에 스킬이 하나 이상).
 - **추천은 초당 딜량**: `skillDps` = 시전 총 계수 × 레벨 배율 / 쿨타임. 1번 원은 버프 고정. 화면 순서·추천이 같은 식을 쓴다.
-- **합성**: 재료는 **타 직업·미잠금** 스킬북 5권, 결과는 내 직업 11종 중 1권. 가방 순감 -4칸이라 40칸·서버 검증 안전. `rollSkillBookFor`가 결과를 정하고 드롭 1/33 규칙은 그대로.
+- **합성**: 재료는 **타 직업·미잠금** 스킬북 5권, 결과는 내 직업의 살아 있는 스킬 중 1권. 가방 순감 -4칸이라 40칸·서버 검증 안전. `rollSkillBookFor`가 결과를 정하고 드롭 규칙은 그대로.
 - **도감 810칸**: 투구·갑옷·무기가 직업별 3갈래(전사 0~9·궁수 10~19·마법사 20~29) → 기본형 135종 × 6등급 = 810. 서버 발견 상한(`database.mjs`)과 업적 마지막 단계도 810.
 - **도감 키**: `부위:번호:등급`. 발견은 등급별이며 `equipmentCollection` 합집합으로 저장된다.
 - **도감 화면은 1종 1칸 135칸·5열**(2026-11-21 사용자 확정): `codexEntryStates(save)`가 135종의 모은 등급 Set·최고 등급·보유 수를 한 번에 만든다. 격자는 `repeat(5, minmax(0, 1fr))`이고 810칸 카드는 만들지 않는다.
@@ -74,7 +78,7 @@
 | ③ | `.skill-detail` | 고른 스킬: 아이콘·이름·`Lv.N / 10`·설명·선행 조건(✓/✕)·현재/다음 수치·`장착`·`SP 1 투자` |
 
 - **머리글 `⚡ 추천 장착`**(스킬 추천 자동 장착 A안): `×` 왼쪽의 금빛 알약 버튼을 누르면 창을 닫지 않고 `autoEquipRecommendedSkills`가 퀵슬롯을 채운다. 대상은 **습득한 액티브** 중 `skillDps` 상위 3개이고, **이미 꽂힌 추천 스킬은 그 원에 그대로** 두며 남은 추천은 **빈 원 → 추천 밖 스킬이 있는 원** 순서로 들어간다. 결과는 `world.onChange()`(저장·HUD·트리 배지 재렌더) 뒤 토스트 `추천 조합 N개 장착 완료 · 2번 원 → 블러드 레이지`로 알린다. 습득이 없거나 추천 조합이 이미 다 꽂혀 있으면(순서가 달라도) 세이브를 건드리지 않고 안내만 한다. 다른 스킬 조작과 같은 잠금 가드(`world.paused`·`market.busy`·`sync.locked`)를 지난다.
-- **배치 3-3-3-2**: 1티어 = 액티브1·액티브2·패시브1, 2티어 = 액티브3·액티브4·패시브2, 3티어 = 액티브5·액티브6·패시브3, 4티어(궁극) = 액티브7·액티브8. 배치표는 `skillTree.ts`의 `TIER_PLAN` 한 곳이고, 스킬을 더하면 `skills.ts`의 순서 배열에 한 칸만 더한다(남는 스킬은 4티어 뒤에 붙는다 — 개수를 박지 않는다).
+- **줄마다 액티브 2 + 패시브 1**(`TIER_LANES=3`, 2026-12-13): 줄 수는 `tierCountFor(job)` = max(⌈액티브/2⌉, 패시브 수)라 **전사 4줄 · 궁수·마법사 3줄**이고, 마지막 줄의 액티브가 `궁극`이다(전사는 `spin` 하나, 궁수·마법사는 두 개). 줄에 노드가 2개·1개면 화면(`.skill-tier[data-count]`)과 연결선(`nodeAnchor`)이 같은 규칙으로 가운데 모은다. 스킬을 더하면 `skills.ts`의 순서 배열에 한 칸만 더하면 되고, 자리가 모자라면 한 줄을 더 만들어 붙인다.
 - **선행 조건 = 같은 자리(lane)의 앞 티어**: 2티어는 1티어 Lv.1 + 누적 3pt, 3티어는 2티어 Lv.2 + 누적 12pt, 궁극은 3티어 Lv.3 + 누적 36pt(`TIER_GATE`). 연결선은 `prerequisites`에서 그대로 만들어진다(`skillTreeEdges`).
 - **티어 조건 표시**: 트리의 각 2~4티어 왼쪽에 바로 위 스킬의 필요 레벨과 `투자 현재/필요 SP`를 표시한다. 개별 잠금 노드를 누르면 아래 상세의 선행 조건에 스킬 이름과 충족 여부가 나온다. 선택·투자 후 트리를 다시 그릴 때 스크롤은 새 패널을 창에 붙인 뒤 복원하며, 분리된 옛 패널의 늦은 스크롤 이벤트는 무시한다.
 - **SP는 레벨에서 파생된다**(`skillPoints.ts`): `level당 3pt`이고 **Lv.1부터 3pt**다(첫 스킬 Lv.1 무료 지급분 1pt는 총량에서 상쇄). 만렙 30 = 90pt, 여기에 `스킬의 서`(영구 SP +1, 최대 30권)를 더할 수 있다 — 11종을 모두 Lv.10으로 올리는 110pt에 모자라 빌드를 고른다. `save.skillPoints`는 그 장부의 사본이고 `parseSave`·투자·초기화·스탯북 사용 뒤에 맞춰진다.

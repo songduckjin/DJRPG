@@ -96,6 +96,8 @@ export function parseSave(data: unknown, accountId?: string): Save {
     const job: Job = jobOrDefault(value.job);
     const defaults = freshSave(value.gender === 'female' ? 'female' : 'male', job);
     if (accountId) defaults.accountId = accountId;
+    const rawLearned = Array.isArray(value.learned) ? value.learned : [];
+    const rawPassives = Array.isArray(value.passives) ? value.passives : [];
     const learned = Array.isArray(value.learned) ? value.learned.filter(id => allSkillIds.includes(id)) : defaults.learned;
     const active = [...new Set(learned)];
     // 퀵슬롯은 그 직업의 스킬만 인정한다 — 직업을 넘기지 않으면 궁수 슬롯이 전사 목록으로 걸러져 사라진다.
@@ -132,7 +134,19 @@ export function parseSave(data: unknown, accountId?: string): Save {
     // SP는 레벨·랭크에서 다시 계산한다(`skillPoints.ts` 한 곳의 식) — 저장된 값은 그 상한을 넘지 못한다.
     // 예전 세이브(스킬북으로 랭크를 올리던 시절)는 쓴 랭크가 가용 SP보다 많을 수 있으므로 0에서 멈춘다.
     const earnedSp = spLedger({ level, learned: active, passives, skillLevels }).available;
-    const skillPoints = Math.max(0, Math.min(earnedSp, Math.floor(safeNumber(value.skillPoints, earnedSp))));
+    /**
+     * 없어진 스킬(2026-12-13 1차 스킬 정리로 단종된 5종)에 넣어 둔 랭크 — 그만큼 SP가 **되돌아온다**.
+     *
+     * 저장된 `skillPoints`(가용 SP)는 상한으로만 잘리므로, 단종으로 랭크가 빠져도 그대로 두면
+     * 되돌려줄 SP가 0에 머문다. 걸러 낸 랭크가 하나라도 있으면 가용 SP를 **다시 계산한 값**(earnedSp)으로
+     * 맞춘다 — `earnedSp`는 이미 "총량 − 남은 랭크"라 정확히 환급액이다.
+     */
+    const retiredRanks = [...rawLearned, ...rawPassives]
+      .filter(id => !(active as readonly string[]).includes(id) && !(passives as readonly string[]).includes(id))
+      .reduce((sum, id) => sum + Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(Number(storedLevels[id]) || 1))), 0);
+    const skillPoints = retiredRanks > 0
+      ? earnedSp
+      : Math.max(0, Math.min(earnedSp, Math.floor(safeNumber(value.skillPoints, earnedSp))));
     // 던전 최고층은 0~10의 정수, 최초 클리어 시각은 0 이상. 없는 세이브(구버전)는 0층부터 시작한다.
     const dungeonFloor = Math.min(DUNGEON_MAX_FLOOR, Math.floor(safeNumber(value.dungeonFloor, defaults.dungeonFloor)));
     // 무한 방어전 도달 스테이지도 0~999의 정수다 — 없는 세이브(구버전)는 0부터 센다.

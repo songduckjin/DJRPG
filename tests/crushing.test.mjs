@@ -62,9 +62,9 @@ function advance(world, seconds, watch, step = 1 / 120) {
 }
 
 test('전사 액티브 순서 — 딜레이 크러싱·드래곤 트위스터가 마지막 두 자리(18·24)', () => {
-  assert.deepEqual([...skillOrder], ['slash2', 'slam', 'warcry', 'power', 'destroy', 'hell', 'crushing', 'spin']);
-  assert.deepEqual(skillOrder.map(id => skills[id].level), [2, 4, 5, 7, 10, 14, 18, 24]);
-  assert.equal(skillOrder.length, 8);
+  assert.deepEqual([...skillOrder], ['slash2', 'slam', 'warcry', 'destroy', 'hell', 'crushing', 'spin']);
+  assert.deepEqual(skillOrder.map(id => skills[id].level), [2, 4, 5, 10, 14, 18, 24]);
+  assert.equal(skillOrder.length, 7);
   // [작업 216] 캐릭터 레벨 잠금은 없어졌다 — 스킬북만 있으면 1레벨부터 습득·사용한다.
   assert.equal(canLearn(1, skills.slash2.level), true);
   assert.equal(canLearn(1, skills.crushing.level), true);
@@ -160,7 +160,7 @@ test('스킬 레벨만큼 총 피해가 커지고, 예전 한 방(× 3.4)보다 
 });
 
 test('나머지 전사 스킬도 종전처럼 한 방이 들어간다', () => {
-  for (const id of ['slash2', 'slam', 'warcry', 'power', 'destroy', 'hell', 'spin']) {
+  for (const id of ['slash2', 'slam', 'warcry', 'destroy', 'hell', 'spin']) {
     const save = freshSave();
     save.learned = [id]; save.quickSlots = [id, null, null];
     const world = new World(save);

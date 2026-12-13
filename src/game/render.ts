@@ -10,7 +10,7 @@ import { createCostumeHeroState, type CostumeHeroState } from './render/costumeH
 import { drawSkillVfx, drawDragon, drawHit, drawEnemyStrike, updateDamageLabels, drawDeath, drawEffects } from './render/vfx';
 import { drawLoot } from './render/drops';
 import type { LootDrop } from './loot';
-import { projectArenaPoint } from './arena';
+import { projectArenaPoint, setFieldViewport } from './arena';
 import { METEOR_IMPACT_PROGRESS } from './battle/skillAreas';
 import { createBootProgress } from './bootProgress';
 import { helmetArtList, helmetArtPaths, helmetAttackArtList, helmetAttackArtPaths, headlessBodyPaths } from './render/helmets';
@@ -191,11 +191,35 @@ type Dust = { x: number; y: number; vx: number; vy: number; age: number; duratio
 type Ghost = { sprites: { sprite: Sprite; dx: number; dy: number }[]; x: number; y: number; age: number; duration: number };
 type Fallen = { sprite: Sprite; x: number; y: number; age: number; duration: number; scaleX: number; scaleY: number; rotation: number };
 
+/**
+ * 일반 필드의 아트 배율(2026-12-13 `넓은 맵`) — 캐릭터·몹·드랍만 0.72배로 줄인다.
+ *
+ * 지형·이펙트·데미지 숫자·체력바는 줄이지 않는다. 카메라가 캐릭터를 따라가는 넓은 필드에서
+ * 한 화면에 20여 마리와 넓은 지형이 함께 보이게 하려면 액터가 작아져야 하고, 반대로 읽어야 하는
+ * 숫자·바는 그대로 커야 한다. 던전·방어전·월드보스는 이 배율을 쓰지 않는다(1).
+ */
+export const FIELD_ART_SCALE = .72;
+
+/**
+ * 뷰의 필드 아트 배율 — 캐릭터·몹·드랍을 그리는 쪽(`render/entities`·`render/drops`)이 쓴다.
+ * `fieldView`가 없는 스텁 뷰(단위 테스트)는 1이다.
+ */
+export function fieldArtScale(view: { fieldView?: boolean }): number {
+  return view.fieldView ? FIELD_ART_SCALE : 1;
+}
+
 export class GameView {
   app = new Application();
   textures = {} as Record<Art, Texture>;
   animations = {} as Record<Animation, Texture[]>;
   floor!: TilingSprite;
+  /**
+   * 필드 카메라 — 이 월드 좌표가 화면 중앙에 온다(2026-12-13 `넓은 맵`).
+   * 던전·방어전·월드보스 뷰는 `fieldView=false`라 늘 (0,0)이고 투영은 종전과 똑같다.
+   */
+  camera = { x: 0, y: 0 };
+  /** 이 뷰가 일반 필드인가 — 카메라 추적 + `FIELD_ART_SCALE` + 배경 타일링을 켠다. */
+  fieldView = false;
   glow = new Graphics();
   ground = new Graphics();
   terrainLayer = new Container();
@@ -795,13 +819,25 @@ export class GameView {
     });
   }
 
+  /** 필드 아트 배율 — 캐릭터·몹·드랍만 줄인다(지형·이펙트·데미지 숫자·체력바는 그대로). */
+  artScale(): number { return fieldArtScale(this); }
+
   draw(world: CombatEngine, time: number): void {
     const dt = Math.min(.05, Math.max(0, time - this.lastTime)); this.lastTime = time;
     const w = this.app.screen.width, h = this.app.screen.height;
-    const project = (x: number, y: number): [number, number] => projectArenaPoint(x, y, w, h);
+    // 카메라(작업 2026-12-13 넓은 맵) — 필드만 캐릭터를 따라간다. 던전·방어전·월드보스는 (0,0)
+    // 이라 `projectArenaPoint(x, y, w, h)`와 완전히 같다.
+    if (this.fieldView) {
+      setFieldViewport(w, h);
+      this.camera.x = world.player.x; this.camera.y = world.player.y;
+    } else if (this.camera.x !== 0 || this.camera.y !== 0) {
+      this.camera.x = 0; this.camera.y = 0;
+    }
+    const cam = this.camera;
+    const project = (x: number, y: number): [number, number] => projectArenaPoint(x - cam.x, y - cam.y, w, h);
     const [hx, hy] = project(world.player.x, world.player.y);
+    // 바닥 타일의 폭·높이만 맞춘다 — 틴트는 `placeFieldScene`이 층 테마에 맞춰 정한다.
     this.floor.width = w; this.floor.height = h;
-    this.floor.tint = 0xffffff;
     this.floor.alpha = 1;
     this.glow.clear(); this.ground.clear(); this.effects.clear(); this.shade.clear();
     this.drawLighting(world, w, h, time);

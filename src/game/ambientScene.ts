@@ -46,8 +46,10 @@ export function mountAmbientScene(
     const index = view.app.stage.getChildIndex(view.floor);
     view.app.stage.addChildAt(view.ambientLayer, index + 1);
   }
-  // Reuse the exact painted pixels; no duplicate grass sprites or replaced background image.
-  view.floor.visible = false;
+  // 그림은 메시 한 장이 그대로 그린다(같은 픽셀을 겹쳐 그리는 스프라이트를 만들지 않는다).
+  // 바닥 타일(`view.floor`)은 **메시 뒤에 깔린 base**다 — 넓은 필드에서 카메라가 그림 밖으로 나가도
+  // 검은 여백이 생기지 않게 한다(2026-12-13). 보이기/틴트는 `placeFieldScene`이 정한다.
+  view.floor.visible = true;
   const preference = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : undefined;
   let time = 0, pending = 0, wasReduced = false;
   const update = (ticker: Ticker) => {

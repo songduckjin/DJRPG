@@ -274,13 +274,13 @@ test('캐시 버스터: 매니페스트·아틀라스 URL이 한 버전 상수�
   for (const url of [costumeManifestUrl(), costumeAtlasUrl(), costumeAssetUrl('a.png')]) assert.match(url, /^\/assets\/costume\/v\d+\//);
 });
 
-test('스킬 8종이 4대 템플릿에 모두 매핑된다', () => {
-  assert.equal(skillOrder.length, 8);
+test('스킬 7종이 4대 템플릿에 모두 매핑된다', () => {
+  assert.equal(skillOrder.length, 7);
   assert.deepEqual(Object.keys(skillMotionTemplates).sort(), [...skillOrder].sort());
   assert.equal(costumeMotionTemplates.length, 4);
   assert.equal(new Set(Object.values(skillMotionTemplates)).size, 4);
   assert.deepEqual({ ...skillMotionTemplates }, {
-    slash2: 'slash', power: 'slash', destroy: 'slash',
+    slash2: 'slash', destroy: 'slash',
     spin: 'spin',
     crushing: 'smash', slam: 'smash',
     warcry: 'cast', hell: 'spin'
@@ -289,7 +289,7 @@ test('스킬 8종이 4대 템플릿에 모두 매핑된다', () => {
   // 패시브 3종은 모션이 없어 매핑 대상이 아니다.
   assert.equal(passiveOrder.length, 3);
   for (const id of passiveOrder) assert.equal(skillMotionTemplates[id], undefined);
-  assert.deepEqual(motionTemplateSkills('slash'), ['slash2', 'power', 'destroy']);
+  assert.deepEqual(motionTemplateSkills('slash'), ['slash2', 'destroy']);
   // 결과 순서는 `skillOrder` 를 따른다 — 작업 212에서 slam 이 크러싱보다 앞자리로 왔다.
   assert.deepEqual(motionTemplateSkills('smash'), ['slam', 'crushing']);
   // 회전참격(작업 215)은 제자리 360° 회전 베기 — 발동 자세가 아니라 회전 템플릿을 쓴다.

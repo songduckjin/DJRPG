@@ -107,27 +107,29 @@ test('평타 사거리 안이라도 정지 거리 밖이면 다가가며 이동�
   assert.equal(world.effects.filter(effect => effect.kind === 'shot').length, 0, '이동 중에는 공격하지 않는다');
 });
 
-test('평타보다 짧은 스킬(더블 샷 265)은 그 자리에서 안 나가고, 정지 거리 안에서는 평타와 함께 나간다', () => {
+test('평타보다 짧은 스킬(멀티 샷 260)은 그 자리에서 안 나가고, 정지 거리 안에서는 평타와 함께 나간다', () => {
   const save = freshSave('male', 'archer');
-  save.learned = ['doubleShot']; save.quickSlots = ['doubleShot', null, null];
+  save.learned = ['multiShot']; save.quickSlots = ['multiShot', null, null];
   const world = new World(save);
   world.spawnTimer = 999;
   world.player.x = 0; world.player.y = 0;
   enemyInField(world, archerAttackRange - 10);
   world.action('attack');
   assert(world.effects.some(effect => effect.kind === 'shot' && effect.source === undefined), '평타가 나가지 않았다');
-  assert(!world.effects.some(effect => effect.kind === 'shot' && effect.source === 'doubleShot'), '사거리 밖인데 스킬이 나갔다');
-  // 정지 거리 안(180)에서는 스킬 사거리(265) 안이므로 평타와 스킬이 함께 나간다.
+  assert(!world.effects.some(effect => effect.kind === 'shot' && effect.source === 'multiShot'), '사거리 밖인데 스킬이 나갔다');
+  // 정지 거리 안(180)에서는 스킬 사거리(260) 안이므로 평타와 스킬이 함께 나간다.
   world.effects = [];
-  world.cooldown.attack = 0; world.cooldown.doubleShot = 0;
+  world.cooldown.attack = 0; world.cooldown.multiShot = 0;
   enemyInField(world, archerStopRange - 10);
   world.update(.016);
-  assert(world.effects.some(effect => effect.kind === 'shot' && effect.source === 'doubleShot'), '사거리 안인데 스킬이 나가지 않았다');
+  assert(world.effects.some(effect => effect.kind === 'shot' && effect.source === 'multiShot'), '사거리 안인데 스킬이 나가지 않았다');
 });
 
 test('원거리 스킬 사거리도 평타와 함께 올라가고, 가장 먼 스킬은 평타보다 멀리 닿는다', () => {
-  // 저격 일격은 평타보다 멀리 닿아야 한다(평타만 멀어지면 '저격'이 더 짧아진다).
-  assert(skillRange('snipe', 1) > archerAttackRange, `저격 사거리 ${skillRange('snipe', 1)} ≤ 평타 ${archerAttackRange}`);
+  // 2026-12-13 1차 정리로 저격 일격(340)이 빠져, 궁수 스킬의 최대 사거리는 관통 사격 305다 —
+  // 평타(330)보다 짧지만 정지 거리(180)보다는 멀어 서 있는 자리에서 쓸 수 있다.
+  assert.equal(Math.max(...archerSkillOrder.map(id => skills[id].range)), skills.pierceShot.range);
+  assert(skills.pierceShot.range > archerStopRange, '관통 사격이 정지 거리보다 짧다');
   assert(Math.max(...mageSkillOrder.map(id => skills[id].range)) >= mageAttackRange, '마법사 최대 스킬 사거리가 평타보다 짧다');
   // 날아가는 공격 스킬은 정지 거리보다 멀리 닿는다 — 서 있는 자리에서 항상 쓸 수 있다.
   const flyingArcher = archerSkillOrder.filter(id => id !== 'hawkEye');
@@ -135,17 +137,13 @@ test('원거리 스킬 사거리도 평타와 함께 올라가고, 가장 먼 �
   for (const id of flyingArcher) assert(skillRange(id, 1) > archerStopRange, `${id} 사거리가 정지 거리보다 짧다`);
   for (const id of flyingMage) assert(skillRange(id, 1) > mageStopRange, `${id} 사거리가 정지 거리보다 짧다`);
   // 실제로 늘어난 값 — 평타 상향 폭(약 18%)에 맞춰 약 15% 올렸다.
-  assert.equal(skills.doubleShot.range, 265);
   assert.equal(skills.multiShot.range, 260);
   assert.equal(skills.pierceShot.range, 305);
   assert.equal(skills.iceArrow.range, 270);
-  assert.equal(skills.snipe.range, 340);
   assert.equal(skills.stormVolley.range, 285);
   assert.equal(skills.arrowRain.range, 295);
   assert.equal(skills.fireBolt.range, 260);
-  assert.equal(skills.iceBolt.range, 270);
   assert.equal(skills.chainLightning.range, 275);
-  assert.equal(skills.manaBurst.range, 250);
   assert.equal(skills.meteorStrike.range, 285);
   // 몸을 중심으로 퍼지는 프로스트 노바와 버프는 `range`가 효과 반경이다.
   assert.equal(skills.frostNova.range, 150);

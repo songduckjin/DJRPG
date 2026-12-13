@@ -23,14 +23,15 @@
  * 같은 자리 3티어를 요구한다. 그래서 액티브 줄기 두 개와 패시브 줄기 하나가 위에서 아래로 이어진다.
  */
 import {
-  MAX_SKILL_LEVEL, chainLightningCount, fireBoltCount, frostNovaStun, iceBoltProfile, manaBurstShield, passiveOrderFor, passives, skillDamageScale, skillDuration, skillOrderFor, skillRange, skills,
+  MAX_SKILL_LEVEL, chainLightningCount, fireBoltCount, frostNovaStun, passiveOrderFor, passives, skillDamageScale, skillDuration, skillOrderFor, skillRange, skills,
   type Job, type PassiveId, type SkillId, type SkillLevelId
 } from './skills';
 import { iceArrowSlow, multiShotPattern, skillArea } from './battle/skillAreas';
 import { spLedger } from './skillPoints';
 import { normalizeQuickSlots, skillCastScale } from './loadout';
 
-export type SkillTier = 1 | 2 | 3 | 4;
+/** 티어(줄) — 액티브를 두 칸씩 채우므로 7종이면 4줄, 6종이면 3줄이다. */
+export type SkillTier = number;
 
 /** 선행 조건 하나 — `id` 스킬이 `level` 이상이어야 한다. */
 export type SkillRequirement = { id: SkillLevelId; level: number };
@@ -43,41 +44,42 @@ export type SkillTreeNode = {
   prerequisites: readonly SkillRequirement[];
   /** 이 스킬을 열려면 트리에 누적 투자해야 하는 SP(`spSpent`). */
   minInvestedSp: number;
-  /** 4티어 궁극 스킬인가 — 화면이 금빛 테두리와 `궁극` 표시를 붙인다. */
+  /** 마지막 티어(궁극) 액티브인가 — 화면이 금빛 테두리와 `궁극` 표시를 붙인다. */
   ultimate: boolean;
   passive: boolean;
 };
 
-/** 티어마다 놓는 스킬 수 — 기본 11종(3-3-3-2). */
-export const TIER_SHAPE: readonly number[] = [3, 3, 3, 2];
+/**
+ * 티어 하나의 자리 수 — **왼쪽 두 칸이 액티브, 오른쪽 한 칸이 패시브**다.
+ *
+ * 2026-12-13 1차 스킬 정리로 액티브가 전사 7 · 궁수 6 · 마법사 6이 되면서 티어 수도 직업마다 달라졌다
+ * (종전에는 8종 고정 = 3-3-3-2). 이제 `tierCountFor(job)`이 줄 수를 정하고, 각 줄은 액티브 두 개를
+ * 차례로 앉힌 뒤 패시브 하나를 오른쪽에 둔다 — 스킬을 더하거나 빼도 표를 새로 그릴 필요가 없다.
+ */
+export const TIER_LANES = 3;
 
-/** 티어 진입 조건 — 앞 티어 같은 자리 스킬의 요구 레벨과 누적 투자 SP. */
-export const TIER_GATE: Record<SkillTier, { minInvestedSp: number; prerequisiteLevel: number }> = {
+/** 그 직업의 티어(줄) 수 — 액티브 두 개당 한 줄, 패시브 하나당 한 줄 중 큰 쪽. */
+export function tierCountFor(job: Job): number {
+  return Math.max(1, Math.ceil(skillOrderFor(job).length / 2), passiveOrderFor(job).length);
+}
+
+/** 티어 진입 조건 — 앞 티어 같은 자리 스킬의 요구 레벨과 누적 투자 SP. 티어가 더 있으면 마지막 값을 쓴다. */
+export const TIER_GATE: Record<number, { minInvestedSp: number; prerequisiteLevel: number }> = {
   1: { minInvestedSp: 0, prerequisiteLevel: 0 },
   2: { minInvestedSp: 3, prerequisiteLevel: 1 },
   3: { minInvestedSp: 12, prerequisiteLevel: 2 },
   4: { minInvestedSp: 36, prerequisiteLevel: 3 }
 };
 
-/** 기본 배치표 — 액티브 8종과 패시브 3종을 티어·자리에 앉힌다. */
-const TIER_PLAN: readonly { tier: SkillTier; lane: number; kind: 'active' | 'passive'; index: number }[] = [
-  { tier: 1, lane: 0, kind: 'active', index: 0 },
-  { tier: 1, lane: 1, kind: 'active', index: 1 },
-  { tier: 1, lane: 2, kind: 'passive', index: 0 },
-  { tier: 2, lane: 0, kind: 'active', index: 2 },
-  { tier: 2, lane: 1, kind: 'active', index: 3 },
-  { tier: 2, lane: 2, kind: 'passive', index: 1 },
-  { tier: 3, lane: 0, kind: 'active', index: 4 },
-  { tier: 3, lane: 1, kind: 'active', index: 5 },
-  { tier: 3, lane: 2, kind: 'passive', index: 2 },
-  { tier: 4, lane: 0, kind: 'active', index: 6 },
-  { tier: 4, lane: 1, kind: 'active', index: 7 }
-];
+/** `tier`의 진입 조건 — 표에 없는 위 티어는 마지막(4티어) 조건을 그대로 쓴다. */
+export function tierGate(tier: number): { minInvestedSp: number; prerequisiteLevel: number } {
+  return TIER_GATE[Math.min(4, Math.max(1, Math.floor(tier)))] ?? TIER_GATE[1];
+}
 
 const treeCache = new Map<Job, readonly SkillTreeNode[]>();
 
 /**
- * 그 직업의 스킬 트리 — 11개 노드를 티어·자리 순서대로 돌려준다.
+ * 그 직업의 스킬 트리 — 액티브·패시브를 티어·자리 순서대로 돌려준다(전사 10 · 궁수·마법사 9개 노드).
  * 같은 직업은 한 번 만든 표를 다시 쓴다(화면을 다시 그릴 때마다 만들지 않는다).
  */
 export function skillTreeFor(job: Job): readonly SkillTreeNode[] {
@@ -90,27 +92,39 @@ export function skillTreeFor(job: Job): readonly SkillTreeNode[] {
 
 /**
  * 스킬 순서 배열 두 개로 트리를 만든다 — 직업에 매이지 않는 순수 함수다.
- * `TIER_PLAN`(3-3-3-2)을 차례로 채우고, 남는 스킬은 마지막 티어 뒤에 덧붙인다(스킬 추가 대비).
+ *
+ * 줄마다 **액티브 두 개(자리 0·1) + 패시브 하나(자리 2)**를 앉힌다. 줄 수는 액티브·패시브 중
+ * 더 긴 쪽이고(`tierCountFor`와 같은 식), 마지막 줄의 액티브가 `궁극`이다. 남는 스킬(향후 추가분)은
+ * 그 뒤에 한 줄을 더 만들어 자리 0부터 앉힌다 — 개수를 코드에 박지 않는다.
  */
 export function buildSkillTree(actives: readonly SkillLevelId[], passivesOfJob: readonly SkillLevelId[]): readonly SkillTreeNode[] {
   const nodes: SkillTreeNode[] = [];
-  for (const slot of TIER_PLAN) {
-    const id = slot.kind === 'active' ? actives[slot.index] : passivesOfJob[slot.index];
-    if (!id) continue;
-    nodes.push(makeNode(nodes, { id, tier: slot.tier, lane: slot.lane, passive: slot.kind === 'passive' }));
+  const rows = Math.max(1, Math.ceil(actives.length / 2), passivesOfJob.length);
+  const place = (tier: number, lane: number, id: SkillLevelId | undefined, passiveRows: boolean) => {
+    if (!id) return;
+    const passive = passiveRows;
+    nodes.push(makeNode(nodes, { id, tier, lane, passive }, tier));
+  };
+  for (let row = 0; row < rows; row++) {
+    place(row + 1, 0, actives[row * 2], false);
+    place(row + 1, 1, actives[row * 2 + 1], false);
+    place(row + 1, 2, passivesOfJob[row], true);
   }
-  // 계획보다 많은 스킬(향후 추가분)은 마지막 티어 뒤에 붙인다 — 개수를 코드에 박지 않는다.
+  // 계획보다 많은 스킬(향후 추가분)은 한 줄을 더 만들어 자리 0부터 붙인다.
   const placed = new Set(nodes.map(node => node.id));
   const extra = [...actives, ...passivesOfJob].filter(id => !placed.has(id));
   extra.forEach((id, index) => {
+    const lastTier = nodes.length ? Math.max(...nodes.map(node => node.tier)) : 0;
     const passive = (passivesOfJob as readonly string[]).includes(id);
-    nodes.push(makeNode(nodes, { id, tier: 4, lane: TIER_SHAPE[3] + index, passive }));
+    nodes.push(makeNode(nodes, { id, tier: lastTier + 1, lane: index, passive }, lastTier + 1));
   });
-  return nodes;
+  // 궁극 표시 — **마지막 줄의 액티브**다(패시브는 궁극이 아니다).
+  const lastTier = nodes.length ? Math.max(...nodes.map(node => node.tier)) : 1;
+  return nodes.map(node => ({ ...node, ultimate: !node.passive && node.tier === lastTier }));
 }
 
-function makeNode(placed: readonly SkillTreeNode[], spec: { id: SkillLevelId; tier: SkillTier; lane: number; passive: boolean }): SkillTreeNode {
-  const gate = TIER_GATE[spec.tier];
+function makeNode(placed: readonly SkillTreeNode[], spec: { id: SkillLevelId; tier: SkillTier; lane: number; passive: boolean }, _tier?: number): SkillTreeNode {
+  const gate = tierGate(spec.tier);
   // 같은 자리의 앞 티어 스킬이 선행이다(1티어는 선행 없음).
   const parent = spec.tier > 1
     ? placed.find(node => node.tier === spec.tier - 1 && node.lane === spec.lane)
@@ -131,24 +145,36 @@ export function skillNodeFor(job: Job, id: SkillLevelId): SkillTreeNode | undefi
   return skillTreeFor(job).find(node => node.id === id);
 }
 
-/** 노드의 가로 위치(0~1)와 세로 위치(0~1, 티어 중심) — 연결선이 이 값을 쓴다. */
-export function nodeAnchor(node: Pick<SkillTreeNode, 'tier' | 'lane'>): { x: number; y: number } {
-  // 1~3티어는 3열, 4티어는 2열을 가운데로 모아 놓는다(`.skill-tier[data-tier="4"]`).
-  const x = node.tier >= 4 ? 1 / 6 + (node.lane + .5) / 2 * (2 / 3) : (node.lane + .5) / TIER_SHAPE[0];
-  return { x, y: (node.tier - .5) / TIER_SHAPE.length };
+/**
+ * 노드의 가로 위치(0~1)와 세로 위치(0~1, 티어 중심) — 연결선이 이 값을 쓴다.
+ * `tierCount`는 그 직업의 줄 수(`tierCountFor`)다 — 줄이 3개인 직업(궁수·마법사)의 마지막 줄이
+ * 화면 아래까지 내려가도록 세로 위치를 그 수로 나눈다.
+ */
+export function nodeAnchor(
+  node: Pick<SkillTreeNode, 'tier' | 'lane'>, tierCount: number = 4, row: { peers: number; index: number } = { peers: TIER_LANES, index: node.lane }
+): { x: number; y: number } {
+  // 줄에 노드가 3개보다 적으면 가운데로 모은다 — 화면(`.skill-tier-nodes`)과 같은 규칙이다.
+  const peers = Math.max(1, Math.min(TIER_LANES, row.peers));
+  const x = (1 - peers / TIER_LANES) / 2 + (row.index + .5) / TIER_LANES;
+  return { x, y: (node.tier - .5) / Math.max(1, tierCount) };
 }
 
 export type SkillTreeEdge = { from: SkillLevelId; to: SkillLevelId; fromX: number; fromY: number; toX: number; toY: number; ultimate: boolean };
 
 /** 트리의 연결선 — 선행 조건 하나가 선 하나다. 화면은 이 목록으로 SVG `path`를 그린다. */
 export function skillTreeEdges(job: Job): readonly SkillTreeEdge[] {
-  const nodes = skillTreeFor(job), edges: SkillTreeEdge[] = [];
+  const nodes = skillTreeFor(job), edges: SkillTreeEdge[] = [], tiers = tierCountFor(job);
+  /** 그 줄 안에서 노드가 놓이는 자리(가운데 모으기 포함) — 화면과 같은 규칙을 쓴다. */
+  const rowOf = (node: SkillTreeNode) => {
+    const peers = nodes.filter(other => other.tier === node.tier);
+    return { peers: peers.length, index: peers.findIndex(other => other.id === node.id) };
+  };
   for (const node of nodes) {
-    const to = nodeAnchor(node);
+    const to = nodeAnchor(node, tiers, rowOf(node));
     for (const requirement of node.prerequisites) {
       const parent = nodes.find(other => other.id === requirement.id);
       if (!parent) continue;
-      const from = nodeAnchor(parent);
+      const from = nodeAnchor(parent, tiers, rowOf(parent));
       edges.push({ from: parent.id, to: node.id, fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, ultimate: node.ultimate });
     }
   }
@@ -310,23 +336,10 @@ export function skillValueRows(id: SkillLevelId, level: number): SkillValueRow[]
     { label: '화염구', value: `${fireBoltCount(lv)}발 · 단일 대상` },
     { label: '사거리', value: `${skillRange(id, lv)}` }
   ];
-  if (id === 'iceBolt') {
-    const frost = iceBoltProfile(lv);
-    return [
-      { label: '위력', value: `× ${frost.power.toFixed(2)} · 1발` },
-      { label: '둔화', value: `이동속도 ${Math.round(frost.slowScale * 100)}% · ${frost.slowDuration.toFixed(1)}초` },
-      { label: '얼음 구슬', value: `${frost.orbDuration.toFixed(1)}초 · 눈싸라기 ${frost.flakeCount}개` },
-      { label: '사거리', value: `${skillRange(id, lv)}` }
-    ];
-  }
   if (id === 'chainLightning') return [
     { label: '첫 대상 위력', value: `× ${(1.25 * skillDamageScale(lv)).toFixed(2)}` },
     { label: '전이 대상', value: `최대 ${chainLightningCount(lv)}명` },
     { label: '사거리', value: `${skillRange(id, lv)}` }
-  ];
-  if (id === 'manaBurst') return [
-    { label: '실드 체력', value: `최대 체력의 ${manaBurstShield(lv, 100)}% · 5초` },
-    { label: '응축', value: `${(skillDuration(id, lv) * .5).toFixed(1)}초` }
   ];
   if (id === 'frostNova') return [
     { label: '위력', value: `× ${(1.5 * skillDamageScale(lv)).toFixed(2)}` },

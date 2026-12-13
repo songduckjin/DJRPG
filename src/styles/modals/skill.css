@@ -47,7 +47,8 @@
 .skill-tier-sp { color: #e2a983; font-variant-numeric: tabular-nums; }
 .skill-tier-sp.is-met { color: #7fd39a; }
 .skill-tier-nodes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.skill-tier[data-tier="4"] .skill-tier-nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16.66%; }
+.skill-tier[data-count="2"] .skill-tier-nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16.66%; }
+.skill-tier[data-count="1"] .skill-tier-nodes { grid-template-columns: minmax(0, 1fr); padding: 0 33.33%; }
 
 /* 노드 한 칸 — 아이콘 프레임 + `N/10`. 잠김은 자물쇠, 궁극은 금빛, 장착은 초록 배지. */
 .skill-node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }

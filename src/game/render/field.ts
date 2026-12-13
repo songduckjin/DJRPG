@@ -7,7 +7,7 @@ export function drawRunes(this: GameView, world: CombatEngine, x: number, y: num
     // [작업 214] 블러드 레이지(`warcry`)는 발밑 타원 링을 그리지 않는다 — 몸 주변 붉은 투기 오라
     // (`render/bloodRage.ts`)가 그 역할을 맡는다. [작업 261] 궁수 호크아이도 같은 이유로 링을 쓰지 않고
     // 몸을 감는 바람 오라(`render/hawkEyeWind.ts`)로 그린다. 아케인 실드도 발밑 링을 쓰지 않는다.
-    const active = world.effects.find(effect => ['spin', 'slam', 'power', 'destroy', 'hell'].includes(effect.kind) && Math.hypot(effect.x - world.player.x, effect.y - world.player.y) < 2);
+    const active = world.effects.find(effect => ['spin', 'slam', 'destroy', 'hell'].includes(effect.kind) && Math.hypot(effect.x - world.player.x, effect.y - world.player.y) < 2);
     if (!active) return;
     const t = active ? active.age / active.duration : 0;
     const burst = active?.kind === 'spin' || active?.kind === 'slam' || active?.kind === 'hell';
@@ -28,7 +28,8 @@ export function drawTerrain(this: GameView, world: CombatEngine, _project: (x: n
     // The approved scene already contains rocks, grass and fires. Do not double them.
     // 21층부터는 같은 자리에서 흑요석 성 배경으로 갈아 끼운다(`wasteland.ts` `placeFieldScene`).
     this.lastFloor = world.save.floor;
-    placeFieldScene(this, world.player, world.save.floor);
+    // 카메라(넓은 필드) — 장면 그림은 월드에 고정되고 화면이 그 위를 지나간다.
+    placeFieldScene(this, this.camera, world.save.floor);
   }
 
 export function drawDust(this: GameView, world: CombatEngine, project: (x: number, y: number) => [number, number], time: number, dt: number): void {
@@ -54,14 +55,14 @@ export function drawLighting(this: GameView, world: CombatEngine, w: number, h: 
         const top = h * (.48 + band * .18), height = h * .22;
         this.glow.rect(0, top, w, height).fill({ color: zone.fog, alpha: zone.fogAlpha * (.45 + band * .22) });
       }
-      castleLayoutFor(zone)(w, h, world.player).fires.forEach((fire, index) => {
+      castleLayoutFor(zone)(w, h, this.camera).fires.forEach((fire, index) => {
         const flicker = 1 + Math.sin(time * 7 + index * 4.7) * .06 + Math.sin(time * 11.3 + index * 2.1) * .03;
         this.glow.circle(fire.x, fire.y, fire.radius * flicker).fill({ color: zone.ember, alpha: .05 });
         this.glow.circle(fire.x, fire.y, fire.radius * .46 * flicker).fill({ color: zone.ember, alpha: .08 });
       });
       return;
     }
-    wastelandLayout(w, h, world.player).fires.forEach((fire, index) => {
+    wastelandLayout(w, h, this.camera).fires.forEach((fire, index) => {
       const flicker = 1 + Math.sin(time * 8 + index * 5) * .04;
       this.glow.circle(fire.x, fire.y, fire.radius * flicker).fill({ color: 0xf0742e, alpha: .055 });
       this.glow.circle(fire.x, fire.y, fire.radius * .46 * flicker).fill({ color: 0xffa13d, alpha: .08 });

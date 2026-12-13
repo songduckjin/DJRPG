@@ -74,9 +74,15 @@ test('사전은 메이저마다 코드가 있고 중복이 없다', async () => 
   // (파트 B: 스킬북 폐지로 서버 `skill-ids.mjs`가 사라져 사전이 목록을 직접 갖는다.)
   const skillCodes = CODE(COMMON_CODES, 'SKILL').map(code => code.code);
   const catalog = await import('../src/game/skills.ts');
-  assert.deepEqual(skillCodes, [...catalog.allSkillIds, ...catalog.allPassiveIds]);
+  // 살아 있는 스킬 코드는 클라이언트 목록과 순서까지 같아야 한다.
+  const activeSkills = CODE(COMMON_CODES, 'SKILL').filter(code => !code.status);
+  assert.deepEqual(activeSkills.map(code => code.code), [...catalog.allSkillIds, ...catalog.allPassiveIds]);
+  assert.equal(activeSkills.length, 28);
+  // 2026-12-13 1차 정리로 단종된 5종은 **지우지 않고** DEPRECATED로 사전에만 남는다.
+  const retired = CODE(COMMON_CODES, 'SKILL').filter(code => code.status === 'DEPRECATED').map(code => code.code);
+  assert.deepEqual(retired, ['power', 'doubleShot', 'snipe', 'iceBolt', 'manaBurst']);
   assert.equal(skillCodes.length, 33);
-  for (const skillId of skillCodes) assert.equal(CODE(COMMON_CODES, 'SKILL').find(code => code.code === skillId).name, (catalog.skills[skillId] ?? catalog.passives[skillId]).name);
+  for (const skillId of activeSkills.map(code => code.code)) assert.equal(CODE(COMMON_CODES, 'SKILL').find(code => code.code === skillId).name, (catalog.skills[skillId] ?? catalog.passives[skillId]).name);
   // 시드 행은 메이저 순서·코드 순서를 보존한다(정렬이 흔들리면 화면 순서가 바뀐다).
   const rows = seededCodes();
   assert.equal(rows.length, COMMON_CODE_MAJORS.reduce((sum, major) => sum + (COMMON_CODES[major.major] ?? []).length, 0));

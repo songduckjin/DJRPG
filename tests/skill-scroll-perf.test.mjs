@@ -236,7 +236,7 @@ test('열린 연결선은 필터 대신 같은 `d`의 옅은 선을 한 겹 더 
     const glow = [...edges.matchAll(/<path class="skill-edge-glow" d="([^"]+)"/g)].map(match => match[1]);
     assert(open.length > 0, '2티어로 가는 연결선이 열렸다');
     assert.deepEqual(glow, open, '열린 연결선마다 같은 모양의 번짐 선이 하나씩 깔린다');
-    assert.equal((edges.match(/class="skill-edge(?: |")/g) ?? []).length, 8, '본선은 2·3티어 각 3 + 궁극 2 그대로');
+    assert.equal((edges.match(/class="skill-edge(?: |")/g) ?? []).length, 7, '본선은 2·3티어 각 3 + 궁극(spin) 1 그대로');
   } finally { delete globalThis.document; }
 });
 
