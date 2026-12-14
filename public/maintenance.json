@@ -1,6 +1,6 @@
 {
-  "active": true,
+  "active": false,
   "title": "점검 진행 중입니다",
-  "eta": "점검 시작 후 약 30분 이내",
-  "message": "스킬 연출 업데이트를 적용하고 있습니다."
+  "eta": "",
+  "message": ""
 }
