@@ -11,6 +11,7 @@ import { drawSkillVfx, drawDragon, drawHit, drawEnemyStrike, updateDamageLabels,
 import { drawLoot } from './render/drops';
 import type { LootDrop } from './loot';
 import { projectArenaPoint, setFieldViewport } from './arena';
+import { followFieldCamera } from './render/fieldCamera';
 import { METEOR_IMPACT_PROGRESS } from './battle/skillAreas';
 import { createBootProgress } from './bootProgress';
 import { helmetArtList, helmetArtPaths, helmetAttackArtList, helmetAttackArtPaths, headlessBodyPaths } from './render/helmets';
@@ -214,10 +215,12 @@ export class GameView {
   animations = {} as Record<Animation, Texture[]>;
   floor!: TilingSprite;
   /**
-   * 필드 카메라 — 이 월드 좌표가 화면 중앙에 온다(2026-12-13 `넓은 맵`).
+   * 필드 카메라 중심 — 캐릭터가 화면 중앙의 여유 구역 안에서는 자유롭게 걷는다.
    * 던전·방어전·월드보스 뷰는 `fieldView=false`라 늘 (0,0)이고 투영은 종전과 똑같다.
    */
   camera = { x: 0, y: 0 };
+  private fieldCameraFloor?: number;
+  private fieldCameraEpoch?: number;
   /** 이 뷰가 일반 필드인가 — 카메라 추적 + `FIELD_ART_SCALE` + 배경 타일링을 켠다. */
   fieldView = false;
   glow = new Graphics();
@@ -825,13 +828,23 @@ export class GameView {
   draw(world: CombatEngine, time: number): void {
     const dt = Math.min(.05, Math.max(0, time - this.lastTime)); this.lastTime = time;
     const w = this.app.screen.width, h = this.app.screen.height;
-    // 카메라(작업 2026-12-13 넓은 맵) — 필드만 캐릭터를 따라간다. 던전·방어전·월드보스는 (0,0)
-    // 이라 `projectArenaPoint(x, y, w, h)`와 완전히 같다.
+    // 필드만 카메라를 움직인다. 짧은 걸음은 캐릭터가 화면 안에서 먼저 보여 주고,
+    // 여유 구역 밖에서만 카메라가 따라간다. 던전·방어전·월드보스는 (0,0) 그대로다.
     if (this.fieldView) {
       setFieldViewport(w, h);
-      this.camera.x = world.player.x; this.camera.y = world.player.y;
-    } else if (this.camera.x !== 0 || this.camera.y !== 0) {
-      this.camera.x = 0; this.camera.y = 0;
+      const floor = world.save.floor;
+      const epoch = (world as CombatEngine & { switchEpoch?: number }).switchEpoch;
+      if (this.fieldCameraFloor !== floor || this.fieldCameraEpoch !== epoch) {
+        this.camera = { x: world.player.x, y: world.player.y };
+        this.fieldCameraFloor = floor;
+        this.fieldCameraEpoch = epoch;
+      } else {
+        this.camera = followFieldCamera(this.camera, world.player, w, h);
+      }
+    } else {
+      this.fieldCameraFloor = undefined;
+      this.fieldCameraEpoch = undefined;
+      if (this.camera.x !== 0 || this.camera.y !== 0) this.camera = { x: 0, y: 0 };
     }
     const cam = this.camera;
     const project = (x: number, y: number): [number, number] => projectArenaPoint(x - cam.x, y - cam.y, w, h);
