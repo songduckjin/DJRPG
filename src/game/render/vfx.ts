@@ -1,6 +1,8 @@
 import { Container, Sprite, Text } from 'pixi.js';
 import type { Rarity } from '../store';
 import type { CombatEngine } from '../combat/engine';
+import { preferences } from '../preferences';
+import { drawSkillFlourish, FLOURISH_BUDGET } from './skillFlourish';
 
 const rarityColors: Record<Rarity, number> = { common: 0x9ca3af, magic: 0x60a5fa, rare: 0xfacc15, epic: 0xc084fc, unique: 0xfb923c, legendary: 0xf87171 };
 const slashStrength: Record<Rarity, number> = { common: 0, magic: 1, rare: 2, epic: 3, unique: 4, legendary: 5 };
@@ -899,12 +901,14 @@ export function drawEnemyStrike(this: GameView, x: number, y: number, t: number,
   }
 
 export function drawEffects(this: GameView, world: CombatEngine, project: (x: number, y: number) => [number, number], time: number): void {
+    let flourishBudget = preferences.effects === 'low' || reducedMotion() ? 0 : FLOURISH_BUDGET;
     const liveEffects = new Set(world.effects);
     for (const [effect, sprites] of this.vfxSprites) if (!liveEffects.has(effect)) { for (const sprite of sprites) sprite.destroy(); this.vfxSprites.delete(effect); }
     for (const [effect, layers] of this.vfxLayers) if (!liveEffects.has(effect)) { for (const layer of layers) layer.destroy({ children: true }); this.vfxLayers.delete(effect); }
     for (const effect of world.effects) {
       const [x, y] = project(effect.x, effect.y), t = effect.age / effect.duration;
       drawMeleeArea.call(this, effect, x, y);
+      if (flourishBudget > 0 && drawSkillFlourish(this, effect, x, y)) flourishBudget--;
       const screenAngle = Math.atan2(Math.sin(effect.angle) * .43 + Math.cos(effect.angle) * .43, Math.cos(effect.angle) * .86 - Math.sin(effect.angle) * .86);
       if (this.drawSkillVfx(world, effect, x, y, t, screenAngle, time)) continue;
       if (effect.kind === 'evade' || effect.kind === 'heal') continue;
