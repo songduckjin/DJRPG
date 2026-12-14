@@ -1,6 +1,7 @@
 {
-  "active": true,
+  "active": false,
   "title": "점검 진행 중입니다",
-  "eta": "2026-12-14T14:32:57.664Z",
-  "message": "필드 카메라 개선을 적용하고 있습니다."
+  "eta": "",
+  "message": ""
 }
+
