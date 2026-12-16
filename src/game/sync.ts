@@ -1,3 +1,4 @@
+import { sessionErrorCodes, conflictErrorCodes, saveRejectedCodes, recoveryFor } from './saveRecovery';
 import { sendWarehouse, type WarehouseRequest } from './warehouseRequest';
 import { postGameApi } from './apiRequest';
 import { parseSave, type Save } from './store';
@@ -5,17 +6,8 @@ import { accountRequest, clearToken, type Session } from '../ui/login';
 import { isNetworkOffline, NETWORK_OFFLINE } from '../ui/reconnect';
 import { isOutdatedResponse, OUTDATED_MESSAGE, reloadForNewVersion } from './appVersion';
 
-const sessionErrorCodes = ['SESSION_REPLACED', 'INVALID_TOKEN', 'UNAUTHORIZED'];
-const conflictErrorCodes = ['ITEM_CONFLICT', 'CHARACTER_CONFLICT'];
 /** 서버가 거래 트랜잭션에 들어가기 전에 거절한 코드 — `pendingMarket`을 남기지 않는다(작업 226). */
 const transactionSkippedCodes = ['DB_UNAVAILABLE', 'DB_NOT_CONFIGURED'];
-/**
- * 서버가 **세이브 자체**를 거절한 코드(400). 같은 세이브를 다시 보내도 결과가 같으므로 재시도로는 풀리지 않고,
- * 그대로 두면 `sync.flush()`가 계속 실패해 거래소·우편 수령이 영구히 잠긴다. 서버가 들고 있는 최신 세이브로
- * 화면을 맞춰 교착에서 벗어난다(작업 246 — 가방 40칸 초과로 저장이 막혀 우편함을 못 받던 제보 `#20869`).
- */
-const saveRejectedCodes = ['INVALID_SAVE', 'INVALID_ITEM', 'INVALID_GOLD'];
-const conflictReloadWindow = 10_000;
 const conflictReloadMessage = '데이터 동기화가 어긋났습니다. 새로고침해 주세요.';
 /** 결과를 확인하지 못한 창고 이동을 다시 확인하는 간격 — 첫 확인은 짧게, 뒤로 갈수록 늘린다(합계 약 11.6초). */
 const warehouseSettleDelays = [800, 1_600, 3_200, 6_000];
@@ -276,19 +268,10 @@ export class SaveSync {
       // 기기당 하나의 세션만 유지하므로, 이 기기의 토큰이 밀려났으면 저장을 멈추고 로그인으로 돌아간다.
       this.endSession(error instanceof Error && error.message ? error.message : '다시 로그인하세요.');
       return;
-    } else if (conflictErrorCodes.includes(code)) {
-      // 방금 최신 세이브를 다시 불러왔는데 또 충돌했다면 world가 옛 상태를 들고 있다는 뜻이므로,
-      // 같은 재로드를 반복하지 않고 저장을 멈춘 뒤 새로고침만 안내한다(토스트 무한 반복 차단).
-      if (this.conflictReloadAt && Date.now() - this.conflictReloadAt < conflictReloadWindow) { this.stopConflictLoop(); return; }
-      void this.reloadLatest();
-      return;
-    } else if (errorStatus(error) === 400 && saveRejectedCodes.includes(code)) {
-      // 서버가 세이브 자체를 거절했다(가방 40칸 초과 등) — 같은 세이브를 다시 보내도 계속 400이므로, 서버가
-      // 들고 있는 최신 세이브로 화면을 맞춰 교착에서 벗어난다. 한 번 재동기화한 뒤 또 거절되면 반복하지 않고
-      // 새로고침만 안내한다(작업 246).
-      if (this.conflictReloadAt && Date.now() - this.conflictReloadAt < conflictReloadWindow) { this.stopConflictLoop(); return; }
-      void this.reloadLatest();
-      return;
+    } else {
+      const recovery = recoveryFor(errorStatus(error), code, this.conflictReloadAt, Date.now());
+      if (recovery === 'stop') { this.stopConflictLoop(); return; }
+      if (recovery === 'reload') { void this.reloadLatest(); return; }
     }
     this.onStatus('저장 실패'); this.onMessage(error instanceof Error ? error.message : String(error));
   }
