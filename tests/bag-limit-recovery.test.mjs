@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@libsql/client';
 import { accountEndpoint } from '../server/endpoints/account.mjs';
@@ -25,10 +22,17 @@ const gear = () => ({ id: randomUUID(), name: '낡은 두손검', slot: 'weapon'
 // 영구 스탯북(파트 B) — 스킬북 자리를 이어받은 1칸짜리 소모품. 40칸을 넘긴 세이브를 만드는 데 쓴다.
 const foreignBook = kind => ({ id: randomUUID(), kind: 'statbook', slot: 'statbook', book: kind, name: kind, rarity: 'unique', stats: {} });
 
-async function setup() {
-  const directory = await mkdtemp(join(tmpdir(), 'djrpg-bag-'));
-  const env = { TURSO_DATABASE_URL: `file:${join(directory, 'bag.db')}`, TURSO_AUTH_TOKEN: 'local-bag-key' };
-  const options = { env, createDbClient: ({ TURSO_DATABASE_URL }) => createClient({ url: TURSO_DATABASE_URL }) };
+async function setup(t) {
+  // 테스트가 연결을 소유한다. 요청 종료 때는 연결을 반납하고 테스트 종료 때 한 번 닫는다.
+  const env = { TURSO_DATABASE_URL: 'file::memory:', TURSO_AUTH_TOKEN: 'local-bag-key' };
+  const db = createClient({ url: env.TURSO_DATABASE_URL });
+  t.after(() => db.close());
+  const schemaKey = randomUUID();
+  const options = { env, createDbClient: () => ({
+    url: `memory:${schemaKey}`, // 스키마 캐시도 테스트별로 격리
+    execute: db.execute.bind(db), batch: db.batch.bind(db),
+    transaction: db.transaction.bind(db), close() {}
+  }) };
   const call = async (body, token) => {
     const response = await accountEndpoint(post(body, token), options);
     return { status: response.status, body: await response.json() };
@@ -38,8 +42,7 @@ async function setup() {
   const token = registered.body.token;
   const created = await call({ action: 'createCharacter', slot: 1, name: '가방가득', gender: 'male', job: 'warrior', revision: 0 }, token);
   assert.equal(created.status, 200, JSON.stringify(created.body));
-  const db = createClient({ url: env.TURSO_DATABASE_URL });
-  return { directory, db, call, token, revision: created.body.revision };
+  return { db, call, token, revision: created.body.revision };
 }
 
 /** 서버 세이브를 직접 바꿔 "이미 40칸이 찬 계정" 상태를 만든다(보상으로 받은 책 포함). */
@@ -51,70 +54,55 @@ async function seedBag(db, id, bag) {
   return { ...row, save };
 }
 
-test('가방이 40칸을 넘긴 서버 세이브는 그대로 저장된다 — 우편 보상 뒤 저장 잠금이 풀린다', async () => {
-  const { directory, db, call, token, revision } = await setup();
-  try {
-    const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
-    const row = await seedBag(db, '가방가득', bag);
-    assert.equal(countedBagItems(bag, 'warrior'), 42, '장비 40 + 영구 스탯북 2');
-    assert.equal(bagCapacityLimit(row.save), 42, '서버가 들고 있는 초과분은 상한으로 인정한다');
+test('가방이 40칸을 넘긴 서버 세이브는 그대로 저장된다 — 우편 보상 뒤 저장 잠금이 풀린다', async t => {
+  const { db, call, token, revision } = await setup(t);
+  const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
+  const row = await seedBag(db, '가방가득', bag);
+  assert.equal(countedBagItems(bag, 'warrior'), 42, '장비 40 + 영구 스탯북 2');
+  assert.equal(bagCapacityLimit(row.save), 42, '서버가 들고 있는 초과분은 상한으로 인정한다');
 
-    const saved = await call({ action: 'save', save: row.save, revision, characterSlot: 1, requestId: randomUUID() }, token);
-    assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.equal(saved.body.save.bag.length, 42, '아이템을 잃지 않는다');
+  const saved = await call({ action: 'save', save: row.save, revision, characterSlot: 1, requestId: randomUUID() }, token);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.save.bag.length, 42, '아이템을 잃지 않는다');
 
-    // 하나 분해해 41칸이 되어도, 서버가 들고 있는 수까지는 그대로 저장된다.
-    const trimmed = { ...saved.body.save, bag: saved.body.save.bag.filter(item => item.book !== 'health') };
-    assert.equal(bagCapacityLimit(trimmed), 41);
-    const next = await call({ action: 'save', save: trimmed, revision: saved.body.revision, characterSlot: 1, requestId: randomUUID() }, token);
-    assert.equal(next.status, 200, JSON.stringify(next.body));
-    assert.equal(next.body.save.bag.length, 41, '서버가 들고 있던 아이템은 그대로 저장된다');
-  } finally {
-    await db.close();
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+  // 하나 분해해 41칸이 되어도, 서버가 들고 있는 수까지는 그대로 저장된다.
+  const trimmed = { ...saved.body.save, bag: saved.body.save.bag.filter(item => item.book !== 'health') };
+  assert.equal(bagCapacityLimit(trimmed), 41);
+  const next = await call({ action: 'save', save: trimmed, revision: saved.body.revision, characterSlot: 1, requestId: randomUUID() }, token);
+  assert.equal(next.status, 200, JSON.stringify(next.body));
+  assert.equal(next.body.save.bag.length, 41, '서버가 들고 있던 아이템은 그대로 저장된다');
 });
 
-test('클라이언트가 상한 위로 더 넣는 저장은 계속 거절하고 이유를 알려 준다', async () => {
-  const { directory, db, call, token, revision } = await setup();
-  try {
-    const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
-    const row = await seedBag(db, '가방가득', bag);
-    const grown = { ...row.save, bag: [...bag, gear()] };
-    const rejected = await call({ action: 'save', save: grown, revision, characterSlot: 1, requestId: randomUUID() }, token);
-    assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
-    assert.equal(rejected.body.code, 'INVALID_SAVE');
-    assert.match(rejected.body.error, /가방이 42칸까지입니다/, '스스로 자리를 비우도록 안내한다');
-    // 같은 상한 안의 저장은 그대로 통과한다.
-    const okay = await call({ action: 'save', save: row.save, revision, characterSlot: 1, requestId: randomUUID() }, token);
-    assert.equal(okay.status, 200, JSON.stringify(okay.body));
-  } finally {
-    await db.close();
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+test('클라이언트가 상한 위로 더 넣는 저장은 계속 거절하고 이유를 알려 준다', async t => {
+  const { db, call, token, revision } = await setup(t);
+  const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
+  const row = await seedBag(db, '가방가득', bag);
+  const grown = { ...row.save, bag: [...bag, gear()] };
+  const rejected = await call({ action: 'save', save: grown, revision, characterSlot: 1, requestId: randomUUID() }, token);
+  assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
+  assert.equal(rejected.body.code, 'INVALID_SAVE');
+  assert.match(rejected.body.error, /가방이 42칸까지입니다/, '스스로 자리를 비우도록 안내한다');
+  // 같은 상한 안의 저장은 그대로 통과한다.
+  const okay = await call({ action: 'save', save: row.save, revision, characterSlot: 1, requestId: randomUUID() }, token);
+  assert.equal(okay.status, 200, JSON.stringify(okay.body));
 });
 
-test('가방이 찬 계정도 우편 보상을 받고, 그 세이브로 다시 저장할 수 있다', async () => {
-  const { directory, db, call, token, revision } = await setup();
-  try {
-    const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
-    const row = await seedBag(db, '가방가득', bag);
-    const before = await snapshot(db, '가방가득');
-    const mail = before.mail.filter(entry => !entry.claimedAt && (entry.expiresAt === null || entry.expiresAt > Date.now()));
-    assert(mail.length > 0, '받을 우편이 있다');
+test('가방이 찬 계정도 우편 보상을 받고, 그 세이브로 다시 저장할 수 있다', async t => {
+  const { db, call, token, revision } = await setup(t);
+  const bag = [...Array.from({ length: 40 }, gear), foreignBook('attack'), foreignBook('health')];
+  const row = await seedBag(db, '가방가득', bag);
+  const before = await snapshot(db, '가방가득');
+  const mail = before.mail.filter(entry => !entry.claimedAt && (entry.expiresAt === null || entry.expiresAt > Date.now()));
+  assert(mail.length > 0, '받을 우편이 있다');
 
-    const claimed = await mutate(db, '가방가득', { action: 'journey-claim', kind: 'mail', id: 'all', revision, requestId: randomUUID() });
-    assert.equal(claimed.ok, true);
-    assert.equal(claimed.save.bag.length >= 42, true, '보상 아이템을 잃지 않는다');
-    if (countedBagItems(claimed.save.bag, 'warrior') > 40) assert.match(claimed.message, /가방이 \d+칸이 되어 새 장비를 주울 수 없습니다/, '가방이 넘쳤다는 안내를 함께 보낸다');
+  const claimed = await mutate(db, '가방가득', { action: 'journey-claim', kind: 'mail', id: 'all', revision, requestId: randomUUID() });
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.save.bag.length >= 42, true, '보상 아이템을 잃지 않는다');
+  if (countedBagItems(claimed.save.bag, 'warrior') > 40) assert.match(claimed.message, /가방이 \d+칸이 되어 새 장비를 주울 수 없습니다/, '가방이 넘쳤다는 안내를 함께 보낸다');
 
-    // 핵심: 보상 수령 뒤 클라이언트의 저장(= 우편함을 막던 flush)이 통과해야 한다.
-    // 로컬 서버는 updated_at을 초 단위로 읽으므로 그 사이 흐른 시간의 진행 상한과 무관하게 그대로 저장된다.
-    const saved = await call({ action: 'save', save: claimed.save, revision: claimed.revision, characterSlot: 1, requestId: randomUUID() }, token);
-    assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.equal(saved.body.save.bag.length, claimed.save.bag.length);
-  } finally {
-    await db.close();
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  }
+  // 핵심: 보상 수령 뒤 클라이언트의 저장(= 우편함을 막던 flush)이 통과해야 한다.
+  // 로컬 서버는 updated_at을 초 단위로 읽으므로 그 사이 흐른 시간의 진행 상한과 무관하게 그대로 저장된다.
+  const saved = await call({ action: 'save', save: claimed.save, revision: claimed.revision, characterSlot: 1, requestId: randomUUID() }, token);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.save.bag.length, claimed.save.bag.length);
 });
