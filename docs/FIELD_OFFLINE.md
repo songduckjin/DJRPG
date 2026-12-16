@@ -13,7 +13,7 @@
 | 보스 금화 무더기·던전 보스 드롭 표 | `src/game/bossLoot.ts` |
 | 방치 정산(최대 12시간) | `src/game/offline.ts` |
 | 자리 비움(백그라운드) 정산 판정 — 60초·3분·12시간, 토스트/팝업, 정산 초 | `src/game/background.ts` (부르는 곳 `src/main.ts` `settleBackground`) |
-| 층 상한·층당 처치 목표·경험치 | `src/game/store.ts` (`MAX_FLOOR`=20·`floorKillTarget`·`addExperience`) |
+| 층 상한·층당 처치 목표·경험치 | `src/game/store.ts` → `src/game/progress.ts` (`MAX_FLOOR`=40·`killsToBoss`·`gainExperience`) |
 | 드롭 확률·등급·강화 | `src/game/items.ts` — 규칙은 `docs/INVENTORY_GEAR.md` |
 | HUD·층 선택·보스 도전 버튼·부활 대기 카드 | `src/ui/hud.ts`·`src/ui/reviveNotice.ts`·`src/styles/hud.css`·`src/ui/modals/floorModal.ts` |
 | 층별 권장 전투력·여유/적정/위험 | `src/game/floorPower.ts` (`recommendedFloorPower`·`floorPowerState`) |
@@ -23,7 +23,7 @@
 
 ## 불변 규칙
 
-- **층 상한 20**(`MAX_FLOOR`). `parseSave`가 `floor`·`maxFloor`를 1~20으로 클램프하고 서버 `writeSave`도 같은 상한을 쓴다.
+- **층 상한 40**(`MAX_FLOOR`). `parseSave`가 `floor`·`maxFloor`를 1~40으로 클램프하고 서버 `writeSave`도 같은 상한을 쓴다.
 - **필드 보스는 최고 도달 층에서만**(`bossFloor()` = `save.floor >= save.maxFloor`). 아래층 반복 사냥에는 보스가 없다. 보스는 자동 등반이 켜져 있을 때만 예약된다.
 - **보스 재도전**: 최고 층에서 **보스에게** 져 자동 등반이 꺼지면 `bossRetryReady` → HUD `⚔ 보스 도전`. 일반·정예 몹에게 진 것으로는 켜지지 않는다. 진 층은 `save.bossRetryFloor`에 남겨 새로고침·재접속에도 유지하고 다음 층으로 오르면 0으로 지운다. 보스 소환 순간 체력을 최대치로 회복하고 모든 쿨타임을 0으로 리셋한다.
 - **사거리**: 전사 90 / 궁수 330·정지 180 / 마법사 285·정지 160. `World.update`가 가장 가까운 적을 향해 `stopRange`까지 걷는다. 몹 공격 사거리는 전사 평타와 같은 90(`ENEMY_ATTACK_RANGE`, 정지 60) — 적이 몸에 겹쳐 서지 않는다(작업 254).

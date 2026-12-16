@@ -29,7 +29,7 @@ function pouchReward(count:number):HTMLElement{
 function persist(ui:Interface){if(!savePreferences())ui.message('이 기기에서 설정을 저장하지 못했습니다. 현재 실행에는 적용됩니다.');}
 export function renderSettings(ui:Interface,dialog:HTMLElement):void{
   const section=element('section','utility-content');heading(section,'화면');
-  for(const [key,label]of [['shake','화면 흔들림'],['powerSaving','절전 모드 (30 FPS)']]as const){
+  for(const [key,label]of [['shake','화면 흔들림'],['powerSaving','절전 모드 (30 FPS · 해상도 1배)']]as const){
     const row=element('label','setting-row',label),input=element('input');input.type='checkbox';input.checked=preferences[key];
     input.onchange=()=>{preferences[key]=input.checked;persist(ui);};row.append(input);section.append(row);
   }
