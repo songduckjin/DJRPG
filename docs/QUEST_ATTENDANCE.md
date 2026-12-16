@@ -43,3 +43,5 @@
 ## 관련 매뉴얼
 
 `docs/MAIL_WAREHOUSE.md` · `docs/INVENTORY_GEAR.md` · `docs/WORLDBOSS_RANKING.md` · `docs/SYNC_SAVE.md`
+
+화면 설정의 절전 모드는 전투 캔버스를 30 FPS·최대 1배로 제한한다. 해제하면 다음 프레임에 기기 배율(최대 2배)을 복원한다. DOM 메뉴와 글자에는 적용하지 않는다.

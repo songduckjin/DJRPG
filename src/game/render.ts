@@ -1,4 +1,4 @@
-import { preferences } from './preferences';
+import { battleResolution, preferences } from './preferences';
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { Effect, Enemy, Coin, Drop, HeroAfterimage } from './world';
 import type { CombatEngine } from './combat/engine';
@@ -12,7 +12,7 @@ import { drawLoot } from './render/drops';
 import type { LootDrop } from './loot';
 import { projectArenaPoint, setFieldViewport } from './arena';
 import { followFieldCamera } from './render/fieldCamera';
-import { METEOR_IMPACT_PROGRESS } from './battle/skillAreas';
+import { applyScreenEffects } from './render/screenEffects';
 import { createBootProgress } from './bootProgress';
 import { helmetArtList, helmetArtPaths, helmetAttackArtList, helmetAttackArtPaths, headlessBodyPaths } from './render/helmets';
 import { armorFrameIndex, armorSheetPath, armorSheetPaths, type ArmorMotion } from './render/armors';
@@ -369,7 +369,7 @@ export class GameView {
   async mount(host: HTMLElement, onProgress?: (loaded: number, total: number) => void): Promise<void> {
     const progress = createBootProgress(renderAssetPaths, onProgress);
     progress.report();
-    await this.app.init({ resizeTo: host, background: '#9b8259', antialias: true, resolution: Math.min(devicePixelRatio, 2), autoDensity: true });
+    await this.app.init({ resizeTo: host, background: '#9b8259', antialias: true, resolution: battleResolution(devicePixelRatio, preferences.powerSaving), autoDensity: true });
     host.appendChild(this.app.canvas);
     const loadTexture = async (path: string): Promise<Texture> => {
       try {
@@ -827,6 +827,11 @@ export class GameView {
 
   draw(world: CombatEngine, time: number): void {
     const dt = Math.min(.05, Math.max(0, time - this.lastTime)); this.lastTime = time;
+    const renderer = this.app.renderer;
+    const resolution = battleResolution(devicePixelRatio, preferences.powerSaving);
+    if (renderer.resolution !== resolution) {
+      renderer.resize(this.app.screen.width, this.app.screen.height, resolution);
+    }
     const w = this.app.screen.width, h = this.app.screen.height;
     // 필드만 카메라를 움직인다. 짧은 걸음은 캐릭터가 화면 안에서 먼저 보여 주고,
     // 여유 구역 밖에서만 카메라가 따라간다. 던전·방어전·월드보스는 (0,0) 그대로다.
@@ -857,19 +862,7 @@ export class GameView {
     this.drawTerrain(world, project, time);
     this.drawDust(world, project, time, dt);
     this.drawRunes(world, hx, hy, time);
-    const slam = world.effects.find(effect => effect.kind === 'slam' || effect.kind === 'hell');
-    const meteor = world.effects.find(effect => effect.kind === 'burst' && effect.source === 'meteorStrike'
-      && effect.age >= effect.duration * METEOR_IMPACT_PROGRESS);
-    const slamShake = slam ? Math.max(0, 1 - slam.age / Math.min(slam.duration, .38)) * (slam.kind === 'hell' ? 8 : 4) : 0;
-    const meteorShake = meteor ? Math.max(0, 1 - (meteor.age - meteor.duration * METEOR_IMPACT_PROGRESS) / .23) * 6 : 0;
-    const shake = preferences.shake ? Math.max(slamShake, meteorShake) : 0;
-    this.effects.alpha = preferences.effects === 'low' ? .4 : 1;
-    this.skillVfx.alpha = preferences.effects === 'low' ? .35 : 1;
-    this.groundVfx.alpha = preferences.effects === 'low' ? .35 : 1;
-    this.rageFront.alpha = preferences.effects === 'low' ? .5 : 1;
-    this.rageBack.alpha = preferences.effects === 'low' ? .5 : 1;
-    this.dragonBack.alpha = preferences.effects === 'low' ? .35 : 1;
-    this.app.stage.position.set(shake ? (Math.random() * 2 - 1) * shake : 0, shake ? (Math.random() * 2 - 1) * shake : 0);
+    applyScreenEffects(this, world);
     drawLoot.call(this, world, project, time, dt);
     drawEntities.call(this, world, project, time, dt, hx, hy, h);
     drawEffects.call(this, world, project, time);
