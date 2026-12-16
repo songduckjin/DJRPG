@@ -2,22 +2,18 @@ import './ts-loader.mjs';
 import { withWeapon } from './helpers/armed.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@libsql/client';
 import { schema, account, assertRevision, reconcileItems, transaction, writeSave } from '../server/database.mjs';
 import { mutate, snapshot } from '../server/market.mjs';
 import { tokenFor } from '../server/auth.mjs';
 import { periods } from '../server/journey-state.mjs';
-import { removeTempDbDirectory } from './helpers/temp-db.mjs';
 const { worldBossOperation, WORLD_BOSS_HP } = await import('../server/world-boss.mjs');
 const { warehouseEndpoint } = await import('../server/endpoints/warehouse.mjs');
 const { parseSave, freshSave } = await import('../src/game/store.ts');
 
 /**
- * 동시성·무결성 테스트 (작업 209). **격리된 로컬 SQLite 파일**에서만 돈다(운영 DB 미사용).
+ * 동시성·무결성 테스트 (작업 209). **격리된 메모리 SQLite DB**에서만 돈다(운영 DB 미사용).
  *
  * 지켜야 할 계약: 아이템 복제 0건·소실 0건, 골드 중복 지급 0건.
  * 로컬 SQLite 드라이버는 쓰기 트랜잭션을 동시에 두 개 열지 못한다(SQLITE_BUSY). 운영 Turso도 쓰기는
@@ -27,7 +23,8 @@ const { parseSave, freshSave } = await import('../src/game/store.ts');
  *
  * 드라이버가 한 연결에 트랜잭션 두 개를 열지 못하므로 진짜 `Promise.all` 쓰기 경합은 만들지 않는다.
  */
-let db, directory, url;
+let db;
+const url = 'file::memory:';
 const env = () => ({ TURSO_DATABASE_URL: url, TURSO_AUTH_TOKEN: 'concurrency-key' });
 const item = (id = randomUUID()) => ({ id, name: '황혼의 두손검', slot: 'weapon', rarity: 'rare', stats: { attack: 30 }, plus: 2 });
 const saveOf = (over = {}) => ({ ...parseSave({ ...freshSave('male'), name: '전사' }, undefined), gold: 1000, ...over });
@@ -54,14 +51,11 @@ const warehouse = (id, body) => warehouseEndpoint(
 );
 
 before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'djrpg-concurrency-'));
-  url = `file:${join(directory, 'concurrency.db')}`;
   db = createClient({ url });
   await schema(db, env());
 });
 after(async () => {
   await db.close();
-  await removeTempDbDirectory(directory).catch(() => rm(directory, { recursive: true, force: true }));
 });
 
 test('같은 매물에 두 구매자가 동시에 사도 한 번만 팔리고 골드가 두 번 지급되지 않는다', async () => {
