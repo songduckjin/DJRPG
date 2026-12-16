@@ -1,4 +1,4 @@
-import { preferences } from './preferences';
+import { battleResolution, preferences } from './preferences';
 import { Application, Assets, Container, Graphics, Rectangle, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { Effect, Enemy, Coin, Drop, HeroAfterimage } from './world';
 import type { CombatEngine } from './combat/engine';
@@ -369,7 +369,7 @@ export class GameView {
   async mount(host: HTMLElement, onProgress?: (loaded: number, total: number) => void): Promise<void> {
     const progress = createBootProgress(renderAssetPaths, onProgress);
     progress.report();
-    await this.app.init({ resizeTo: host, background: '#9b8259', antialias: true, resolution: Math.min(devicePixelRatio, 2), autoDensity: true });
+    await this.app.init({ resizeTo: host, background: '#9b8259', antialias: true, resolution: battleResolution(devicePixelRatio, preferences.powerSaving), autoDensity: true });
     host.appendChild(this.app.canvas);
     const loadTexture = async (path: string): Promise<Texture> => {
       try {
@@ -827,6 +827,11 @@ export class GameView {
 
   draw(world: CombatEngine, time: number): void {
     const dt = Math.min(.05, Math.max(0, time - this.lastTime)); this.lastTime = time;
+    const renderer = this.app.renderer;
+    const resolution = battleResolution(devicePixelRatio, preferences.powerSaving);
+    if (renderer.resolution !== resolution) {
+      renderer.resize(this.app.screen.width, this.app.screen.height, resolution);
+    }
     const w = this.app.screen.width, h = this.app.screen.height;
     // 필드만 카메라를 움직인다. 짧은 걸음은 캐릭터가 화면 안에서 먼저 보여 주고,
     // 여유 구역 밖에서만 카메라가 따라간다. 던전·방어전·월드보스는 (0,0) 그대로다.
