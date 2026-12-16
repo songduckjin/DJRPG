@@ -1,4 +1,5 @@
-import {apiHeaders,isOutdatedResponse,reloadForNewVersion} from './appVersion';
+import { postGameApi } from './apiRequest';
+import {isOutdatedResponse,reloadForNewVersion} from './appVersion';
 import type {SaveSync} from './sync';
 import type {Save} from './store';
 import type {BossStanding} from '../ui/worldBossPresentation';
@@ -13,7 +14,7 @@ export class WorldBossLive {
   constructor(readonly sync:SaveSync){}
   get practice():boolean{return this.sync.session.guest;}
   async request(action:string,input:Record<string,unknown>={}):Promise<BossData>{
-    const response=await fetch('/api/world-boss',{method:'POST',headers:apiHeaders({Authorization:`Bearer ${this.sync.session.token}`}),body:JSON.stringify({action,...input}),signal:AbortSignal.timeout(15000)});
+    const response=await postGameApi('/api/world-boss', this.sync.session.token, {action,...input});
     const data=await response.json();
     if(!response.ok){if(isOutdatedResponse(response.status,data.code,data.expected))reloadForNewVersion();throw new Error(data.error??'월드보스에 연결하지 못했습니다.');}
     if(!this.data||!Number.isFinite(data.now)||data.now>=this.data.now){this.data=data;this.error='';this.onChange();this.onModalChange();}return data;

@@ -162,3 +162,24 @@ test('거래소 응답을 잃은 뒤에도 예약 저장이 막히지 않는 것
     assert.deepEqual(pauses, [true, false], '걸리는 대기가 없으면 요청 동안만 멈추고 끝나면 다시 돌린다');
   } finally { globalThis.fetch = original; }
 });
+
+test('목록 요청이 시간 초과되면 로딩을 해제하고 다시 조회할 수 있다', async t => {
+  const { sync, world } = setup();
+  const journey = new Journey(sync, world);
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', () => controller.signal.aborted ? new AbortController().signal : controller.signal);
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, { signal }) => {
+    if (++attempts === 1) {
+      controller.abort(new DOMException('timeout', 'TimeoutError'));
+      signal.throwIfAborted();
+    }
+    return response({ daily: [], weekly: [] });
+  });
+  await journey.load();
+  assert.equal(journey.loading, false);
+  assert.match(journey.error, /시간이 초과/);
+  await journey.load();
+  assert.equal(attempts, 2);
+  assert.equal(journey.error, '');
+});

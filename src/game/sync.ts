@@ -1,7 +1,9 @@
+import { sendWarehouse, type WarehouseRequest } from './warehouseRequest';
+import { postGameApi } from './apiRequest';
 import { parseSave, type Save } from './store';
 import { accountRequest, clearToken, type Session } from '../ui/login';
 import { isNetworkOffline, NETWORK_OFFLINE } from '../ui/reconnect';
-import { apiHeaders, isOutdatedResponse, OUTDATED_MESSAGE, reloadForNewVersion } from './appVersion';
+import { isOutdatedResponse, OUTDATED_MESSAGE, reloadForNewVersion } from './appVersion';
 
 const sessionErrorCodes = ['SESSION_REPLACED', 'INVALID_TOKEN', 'UNAUTHORIZED'];
 const conflictErrorCodes = ['ITEM_CONFLICT', 'CHARACTER_CONFLICT'];
@@ -15,14 +17,6 @@ const transactionSkippedCodes = ['DB_UNAVAILABLE', 'DB_NOT_CONFIGURED'];
 const saveRejectedCodes = ['INVALID_SAVE', 'INVALID_ITEM', 'INVALID_GOLD'];
 const conflictReloadWindow = 10_000;
 const conflictReloadMessage = '데이터 동기화가 어긋났습니다. 새로고침해 주세요.';
-/**
- * 창고 이동 한 번의 요청(작업 258).
- *
- * 화면 세이브(`progress`)를 함께 실어 보내므로 서버는 **저장 1 + 이동 1**을 한 트랜잭션에서 끝낸다 —
- * 사냥 중(보낼 변경이 있는 상태)에도 저장 요청을 따로 왕복하지 않는다. 같은 `requestId`로 다시 보내면
- * 서버가 이미 처리한 요청이면 저장된 응답을 그대로 돌려주므로(멱등), 응답을 잃어도 두 번 옮기지 않는다.
- */
-type WarehouseRequest = { action: 'deposit' | 'withdraw'; itemIds: string[]; requestId: string; revision: number; progress: Save };
 /** 결과를 확인하지 못한 창고 이동을 다시 확인하는 간격 — 첫 확인은 짧게, 뒤로 갈수록 늘린다(합계 약 11.6초). */
 const warehouseSettleDelays = [800, 1_600, 3_200, 6_000];
 const errorCode = (error: unknown): string => error instanceof Error && 'code' in error ? String((error as Error & { code?: unknown }).code ?? '') : '';
@@ -299,6 +293,9 @@ export class SaveSync {
     this.onStatus('저장 실패'); this.onMessage(error instanceof Error ? error.message : String(error));
   }
   /** 연결이 끊겼다 — 재접속 안내를 띄우게 하고, 거래 버튼은 잠그지 않는다(다시 보내면 풀린다). */
+  private readonly warehouseFailure = (error: unknown) => {
+    if (isNetworkOffline(error)) this.reportOffline();
+  };
   private reportOffline(): void {
     this.offline = true;
     this.onNetwork('connecting');
@@ -402,7 +399,7 @@ export class SaveSync {
       for (let attempt = 0; attempt < 3; attempt++) {
         let response: Response;
         try {
-          response = await fetch('/api/market', { method: 'POST', headers: apiHeaders({ Authorization: `Bearer ${this.session.token}` }), body: JSON.stringify({ action: this.pendingMarket!.action, ...this.pendingMarket!.data, requestId: this.pendingMarket!.requestId, revision: this.pendingMarket!.revision, progress: this.pendingMarket!.progress, characterSlot: this.session.characterSlot }) });
+          response = await postGameApi('/api/market', this.session.token, { action: this.pendingMarket!.action, ...this.pendingMarket!.data, requestId: this.pendingMarket!.requestId, revision: this.pendingMarket!.revision, progress: this.pendingMarket!.progress, characterSlot: this.session.characterSlot });
           const body = await response.json();
           if (!response.ok) {
             // `503 DB_UNAVAILABLE`(서버 `errorResponse`의 기본 5xx)와 `DB_NOT_CONFIGURED`는 DB 연결·설정 단계에서
@@ -484,7 +481,7 @@ export class SaveSync {
     this.pendingWarehouse = request;
     this.locked = true; this.onPause(true);
     try {
-      const result = await this.sendWarehouse(request);
+      const result = await sendWarehouse(request, this.session, this.warehouseFailure);
       if (this.session.characterSlot !== slotAtStart) {
         // 캐릭터가 바뀐 뒤 도착한 창고 응답 — 옛 캐릭터의 세이브로 새 캐릭터의 화면을 덮지 않는다(작업 239).
         return result;
@@ -501,32 +498,6 @@ export class SaveSync {
       this.locked = false;
       if (!this.conflicted) this.onPause(false);
     }
-  }
-  /** `/api/warehouse` 한 번 — 응답을 받은 실패는 `status`를 실어 던지고, 못 받은 실패는 그냥 던진다. */
-  private async sendWarehouse(request: WarehouseRequest, timeoutMs = 6_000, attempts = 2): Promise<SyncResult> {
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-      try {
-        // 한 개는 예전 그대로 `itemId`로 보낸다(구서버 호환) — 여러 개일 때만 `itemIds` 배열(작업 225).
-        const target = request.itemIds.length === 1 ? { itemId: request.itemIds[0] } : { itemIds: request.itemIds };
-        const response = await fetch('/api/warehouse', { method: 'POST', headers: apiHeaders({ Authorization: `Bearer ${this.session.token}` }), body: JSON.stringify({ action: request.action, ...target, requestId: request.requestId, revision: request.revision, progress: request.progress, characterSlot: this.session.characterSlot }), signal: controller.signal });
-        const body = await response.json();
-        if (!response.ok) {
-          // 5xx는 서버가 트랜잭션을 시작했는지 알 수 없다 — 결과 미확인으로 다루고 같은 `requestId`로 다시 확인한다.
-          if (response.status >= 500) throw new Error(body.error || '창고 이동 결과를 확인 중입니다.');
-          throw Object.assign(new Error(body.error || '창고 요청 실패'), { status: response.status, code: body.code, expected: body.expected });
-        }
-        if (!Number.isSafeInteger(body.revision)) throw new Error('창고 응답이 올바르지 않습니다.');
-        return body as SyncResult;
-      } catch (error) {
-        if (error instanceof Error && 'status' in error) throw error;
-        // 연결이 끊긴 것이라면 재접속 안내를 띄운다(작업 251) — 결과는 아래에서 같은 `requestId`로 다시 확인한다.
-        if (isNetworkOffline(error)) this.reportOffline();
-        if (attempt === attempts - 1) throw new Error('창고 이동 결과를 확인하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.');
-      } finally { clearTimeout(timer); }
-    }
-    throw new Error('창고 이동 결과를 확인하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.');
   }
   /**
    * 응답을 반영한다. `replace`면 화면 세이브를 서버 세이브로 통째로 갈아 끼우고(게임이 잠겨 있던 정상 경로),
@@ -571,7 +542,7 @@ export class SaveSync {
       this.warehouseSettleTimer = undefined;
       if (this.conflicted || this.session.characterSlot !== slot) { this.warehouseSettling = false; return; }
       try {
-        const result = await this.sendWarehouse(request, 6_000, 1);
+        const result = await sendWarehouse(request, this.session, this.warehouseFailure, 1);
         this.applyWarehouseResult(result, request.action, false);
         this.warehouseSettling = false;
         // 창고를 열어 두었으면 서버가 준 목록으로 다시 그린다(이동이 실제로 반영됐는지 눈으로 확인된다).

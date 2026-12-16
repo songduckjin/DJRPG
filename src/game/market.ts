@@ -1,6 +1,7 @@
+import { postGameApi } from './apiRequest';
 import type { Item } from './items';
 import type { SyncResult, SaveSync } from './sync';
-import { apiHeaders, isOutdatedResponse, reloadForNewVersion } from './appVersion';
+import { isOutdatedResponse, reloadForNewVersion } from './appVersion';
 // 작업 247: `거래 완료`(`sold`) 탭은 없앴다 — 판매 완료 목록은 `최근 거래` 탭이 최근 순서로 보여 준다.
 // 서버 계약(`view:'sold'`)은 `최근 거래` 요청에 그대로 쓴다(`load`).
 export type MarketView = 'active' | 'recent' | 'mine' | 'register' | 'inbox';
@@ -90,7 +91,7 @@ export class Market {
     const generation=++this.quoteGeneration;
     this.quote={itemId:item.id,loading:true};this.onChange(true);
     try{
-      const response=await fetch('/api/market',{method:'POST',headers:apiHeaders({Authorization:`Bearer ${this.sync.session.token}`}),body:JSON.stringify({action:'recent-price',name:item.name,slot:item.slot,rarity:item.rarity})});
+      const response=await postGameApi('/api/market', this.sync.session.token, {action:'recent-price',name:item.name,slot:item.slot,rarity:item.rarity});
       const result=await response.json();
       if (isOutdatedResponse(response.status,result.code,result.expected)) { reloadForNewVersion(); return; }
       if(!response.ok)throw new Error(result.error||'최근 거래가를 불러오지 못했습니다.');
@@ -106,7 +107,7 @@ export class Market {
     this.loading = true;
     if (full) this.onChange(false);
     try {
-      const response = await fetch('/api/market', { method: 'POST', headers: apiHeaders({ Authorization: `Bearer ${this.sync.session.token}` }), body: JSON.stringify({ action: 'list', ...this.filters, mineActiveOnly:this.view==='mine'&&this.mineActiveOnly, watchIds: this.data?.listings.map(entry => entry.id), view: !this.opened ? 'mine' : this.view === 'recent' ? 'sold' : this.view }), signal: controller.signal });
+      const response = await postGameApi('/api/market', this.sync.session.token, { action: 'list', ...this.filters, mineActiveOnly:this.view==='mine'&&this.mineActiveOnly, watchIds: this.data?.listings.map(entry => entry.id), view: !this.opened ? 'mine' : this.view === 'recent' ? 'sold' : this.view }, controller.signal);
       const result = await response.json();
       if (isOutdatedResponse(response.status, result.code, result.expected)) { reloadForNewVersion(); return; }
       if (!response.ok) throw new Error(result.error || '거래소를 불러오지 못했습니다.');

@@ -1,3 +1,4 @@
+import { postGameApi } from './apiRequest';
 /**
  * 전투력 랭킹의 서버 사본 (2026-11-29).
  *
@@ -8,7 +9,7 @@
  * (값이 낡았을 때만) 새로 읽는다. `Interface` 하나에 `PowerRankLive` 하나를 `WeakMap`으로 들고 있어
  * 캐릭터를 바꿔도 같은 창·같은 캐시를 쓴다(창을 닫았다 열어도 10초 안이면 요청이 없다).
  */
-import { apiHeaders, isOutdatedResponse, reloadForNewVersion } from './appVersion';
+import { isOutdatedResponse, reloadForNewVersion } from './appVersion';
 import type { SaveSync } from './sync';
 
 export type PowerRankRecord = {
@@ -36,10 +37,7 @@ export class PowerRankLive {
     this.loading = true;
     this.loadPromise = (async () => {
       try {
-        const response = await fetch('/api/power', {
-          method: 'POST', headers: apiHeaders({ Authorization: `Bearer ${this.sync.session.token}` }),
-          body: JSON.stringify({ action: 'list' }), signal: AbortSignal.timeout(15000)
-        });
+        const response = await postGameApi('/api/power', this.sync.session.token, { action: 'list' });
         const data = await response.json();
         if (!response.ok) {
           if (isOutdatedResponse(response.status, data.code, data.expected)) reloadForNewVersion();

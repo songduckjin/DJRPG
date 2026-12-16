@@ -1,4 +1,5 @@
-import {apiHeaders,isOutdatedResponse,reloadForNewVersion} from './appVersion';
+import { postGameApi } from './apiRequest';
+import {isOutdatedResponse,reloadForNewVersion} from './appVersion';
 import {recordDungeonClear} from './dungeonProgress';
 import type {SaveSync} from './sync';
 import type {Interface} from '../ui/interface';
@@ -45,7 +46,7 @@ export class DungeonLive {
   get guest():boolean{return this.sync.session.guest;}
   get fresh():boolean{return !!this.data&&Date.now()-this.loadedAt<freshSeconds*1000;}
   private async request(action:string,extra:Record<string,unknown>={}):Promise<DungeonData>{
-    const response=await fetch('/api/dungeon',{method:'POST',headers:apiHeaders({Authorization:`Bearer ${this.sync.session.token}`}),body:JSON.stringify({action,...extra}),signal:AbortSignal.timeout(15000)});
+    const response=await postGameApi('/api/dungeon', this.sync.session.token, {action,...extra});
     const data=await response.json();
     if(!response.ok){if(isOutdatedResponse(response.status,data.code,data.expected))reloadForNewVersion();throw Object.assign(new Error(data.error??'던전 순위에 연결하지 못했습니다.'),{code:data.code,status:response.status});}
     if(action!=='start'){this.data=data;this.loadedAt=Date.now();this.error='';}

@@ -1,3 +1,4 @@
+import { postGameApi } from './apiRequest';
 /**
  * 무한 방어전 순위의 서버 사본 (2026-11-24).
  *
@@ -6,7 +7,7 @@
  * 남은 체력·digest)을 `submit`에 실어 보낸다. 서버는 같은 시드·같은 고정 스텝으로 다시 돌려 대조하고,
  * 세이브의 `defenseStage`도 그 기록(+1)까지만 저장한다(`server/defense.mjs`·`server/save-guard.mjs`).
  */
-import { apiHeaders, isOutdatedResponse, reloadForNewVersion } from './appVersion';
+import { isOutdatedResponse, reloadForNewVersion } from './appVersion';
 import type { SaveSync } from './sync';
 import type { DefenseBattleSummary } from './dungeon/defenseBattle';
 
@@ -60,10 +61,7 @@ export class DefenseLive {
   get guest(): boolean { return this.sync.session.guest; }
   get fresh(): boolean { return !!this.data && Date.now() - this.loadedAt < freshSeconds * 1000; }
   private async request(action: string, extra: Record<string, unknown> = {}): Promise<DefenseData> {
-    const response = await fetch('/api/defense', {
-      method: 'POST', headers: apiHeaders({ Authorization: `Bearer ${this.sync.session.token}` }),
-      body: JSON.stringify({ action, ...extra }), signal: AbortSignal.timeout(15000)
-    });
+    const response = await postGameApi('/api/defense', this.sync.session.token, { action, ...extra });
     const data = await response.json();
     if (!response.ok) {
       if (isOutdatedResponse(response.status, data.code, data.expected)) reloadForNewVersion();
