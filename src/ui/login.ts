@@ -1,6 +1,7 @@
+import { postGameApi } from '../game/apiRequest';
 import type { Gender, Job, Save } from '../game/store';
 import { jobNames, jobOrDefault } from '../game/skills';
-import { apiHeaders, clearVersionReloadMark, isOutdatedResponse, reloadForNewVersion } from '../game/appVersion';
+import { clearVersionReloadMark, isOutdatedResponse, reloadForNewVersion } from '../game/appVersion';
 import { RECONNECT_LOGIN_ATTEMPTS, RECONNECT_MANUAL_ATTEMPTS, RECONNECT_RETRY_MS, isNetworkOffline, offlineError, reconnectStage, retryNetwork } from './reconnect';
 import { MAINTENANCE_API_MESSAGE, MaintenanceWatch, announceMaintenance, isMaintenanceResponse, type MaintenanceState } from '../game/maintenance';
 import { setLoginBlocked, showMaintenancePopup, type MaintenancePopup } from './maintenance';
@@ -53,7 +54,7 @@ export async function accountRequest<T>(action: string, data: Record<string, unk
   let response: Response;
   // [작업 251] 창을 내렸다가 돌아온 직후에는 요청이 끊긴다 — 이때의 문구는 "서버에 연결할 수 없습니다"가 아니라
   // 재연결 안내(`게임에 접속 중입니다…`)다. 화면·저장 쪽이 `NETWORK_OFFLINE` 코드를 보고 스스로 다시 보낸다.
-  try { response = await fetch('/api/account', { method: 'POST', headers: apiHeaders(token ? { Authorization: `Bearer ${token}` } : {}), body: JSON.stringify({ action, ...data }), keepalive: action === 'save' }); }
+  try { response = await postGameApi('/api/account', token, { action, ...data }, undefined, action === 'save'); }
   catch { throw offlineError(); }
   // [작업 242] API 일일 한도를 다 쓰면 `/api/account`가 빈 본문 405(정적 폴백)를 돌려준다 —
   // 이때 `response.json()`이 실패해 개발자용 문구가 빨갛게 떴다. 점검 안내로 바꾼다.

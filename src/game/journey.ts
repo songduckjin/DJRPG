@@ -1,6 +1,7 @@
+import { postGameApi } from './apiRequest';
 import type { SaveSync, SyncResult } from './sync';
 import type { World } from './world';
-import { apiHeaders, isOutdatedResponse, OUTDATED_MESSAGE, reloadForNewVersion } from './appVersion';
+import { isOutdatedResponse, OUTDATED_MESSAGE, reloadForNewVersion } from './appVersion';
 export type JourneyTask = {id:string;name:string;category?:string;target:number;current:number;gold:number;books:number;/** 무작위 보물 주머니 수량(작업 207) — 전체 완료 보상에만 붙는다. */pouches?:number;claimed:boolean;completion?:boolean};
 export type Mail = {id:string;title:string;sender:string;body:string;createdAt:number;expiresAt:number|null;expired:boolean;gold:number;books:number;pouches?:number;diamonds?:number;claimedAt:number|null;read:boolean};
 export type JourneyData = {daily:JourneyTask[];weekly:JourneyTask[];achievements:JourneyTask[];mail:Mail[];periods:{dailyEnd:number;weeklyEnd:number};now:number;/** 거래소 수령함에 남은 건수(작업 247) — 거래소 아이콘 빨간 점이 이 값으로 켜진다. */marketInbox?:number};
@@ -44,11 +45,15 @@ export class Journey {
       // 있으면(가방 40칸 초과·거래 중 등) `flushIfDirty`가 `false`로 끝나고 목록은 그대로 읽는다 — 조회는
       // 저장 성공에 기대지 않는다.
       await this.sync.flushIfDirty();
-      const response=await fetch('/api/journey',{method:'POST',headers:apiHeaders({Authorization:`Bearer ${this.sync.session.token}`}),body:JSON.stringify({action:'journey-list'})});
+      const response=await postGameApi('/api/journey', this.sync.session.token, {action:'journey-list'});
       const data=await response.json();
       if(isOutdatedResponse(response.status,data.code,data.expected)){reloadForNewVersion();return;}
       if(!response.ok)throw new Error(data.error||'보상 목록을 불러오지 못했습니다.');if(generation===this.generation){this.data=data;this.error='';if(typeof data.marketInbox==='number')this.inboxAt=Date.now();}
-    }catch(error){if(generation===this.generation)this.error=error instanceof Error?error.message:String(error);}
+    }catch(error){
+      if(generation===this.generation)this.error=error instanceof Error && error.name==='TimeoutError'
+        ? '보상 목록 요청 시간이 초과되었습니다. 다시 시도해 주세요.'
+        : error instanceof Error?error.message:String(error);
+    }
     finally{if(generation===this.generation){this.loading=false;this.onChange();}}
   }
   /** 결과를 확인하지 못한 요청을 같은 본문으로 다시 보낸다 — 화면의 '수령 결과 다시 확인' 버튼이 부른다. */
@@ -83,7 +88,7 @@ export class Journey {
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),requestTimeoutMs);
       try{
-        const response=await fetch('/api/journey',{method:'POST',headers:apiHeaders({Authorization:`Bearer ${this.sync.session.token}`}),body:JSON.stringify({action:pending.action,...pending.data,requestId:pending.requestId,revision:pending.revision,progress:pending.progress,characterSlot:this.sync.session.characterSlot}),signal:controller.signal});
+        const response=await postGameApi('/api/journey', this.sync.session.token, {action:pending.action,...pending.data,requestId:pending.requestId,revision:pending.revision,progress:pending.progress,characterSlot:this.sync.session.characterSlot}, controller.signal);
         const body=await response.json();
         if(isOutdatedResponse(response.status,body.code,body.expected)){reloadForNewVersion();throw new Error(OUTDATED_MESSAGE);}
         if(response.ok){

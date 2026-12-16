@@ -95,3 +95,9 @@ world/save 변경 → world.onChange → Interface.onSave → sync.queueSave() (
 ## 관련 매뉴얼
 
 `docs/INVENTORY_GEAR.md` · `docs/AUTH_CHARACTER.md` · `docs/MARKET.md` · `docs/MAIL_WAREHOUSE.md` · `docs/TURSO_DB_GUIDE.md`
+
+## 인증 요청 전송
+
+게임 도메인 POST는 `apiRequest.ts`에서 토큰과 버전 헤더를 설정한다. 기본 제한은 15초이며 호출자가 전달한 취소 신호가 우선한다. `warehouseRequest.ts`는 6초씩 최대 두 번 같은 요청 ID로 전송한다. 이후의 재확인과 세이브 반영은 `sync.ts`가 담당한다.
+
+계정 요청도 공통 전송을 사용하며 저장에만 keepalive를 적용한다. `saveRecovery.ts`가 충돌·세이브 거절의 재조회 여부와 10초 반복 방지 규칙을 결정한다.
