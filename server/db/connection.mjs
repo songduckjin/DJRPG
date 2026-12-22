@@ -5,6 +5,7 @@
  * 프로세스(정확히는 isolate)마다 한 번만 스키마를 만들고 실패하면 다시 시도하는 규칙, 일시 오류 판정,
  * `transaction()`의 commit/rollback/close 순서 모두 그대로다.
  */
+import { databaseToken } from './credentials.mjs';
 import { databaseFactory } from '../database-config.mjs';
 import { runtimeEnv } from '../env.mjs';
 import { fail } from './errors.mjs';
@@ -19,8 +20,9 @@ import {
 
 export const client = (env = runtimeEnv()) => {
   const createClient = databaseFactory();
-  if (!createClient || !env?.TURSO_DATABASE_URL || !env?.TURSO_AUTH_TOKEN) fail(503, 'DB_NOT_CONFIGURED', '서버 DB가 설정되지 않았습니다.');
-  return createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_DATABASE_AUTH_TOKEN || env.TURSO_AUTH_TOKEN });
+  const authToken = databaseToken(env ?? {});
+  if (authToken === null || !createClient || !env?.TURSO_DATABASE_URL || !env?.TURSO_AUTH_TOKEN) fail(503, 'DB_NOT_CONFIGURED', '서버 DB가 설정되지 않았습니다.');
+  return createClient({ url: env.TURSO_DATABASE_URL, authToken });
 };
 
 const initializedSchemas = new Map();
