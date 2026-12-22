@@ -1594,7 +1594,7 @@
 - **검증**: `tsc --noEmit` 통과, `vite build` 성공(761.66kB), `node --test tests/*.test.mjs` 1,034건 중 1,030 통과 — `tests/crushing.test.mjs`는 10타 피해 합계를 재는 테스트라 치명타를 끄도록 `world.critRoll = () => 1`을 넣었다. 남은 실패 4건(costume-field-render 2·skillbook-server 1·market DB 1)은 이전 커밋에서도 동일한 기존 실패다.
 - **운영 배포 완료**: PR [#246](https://github.com/songduckjin/DJRPG/pull/246) 스쿼시 `b26eb3fdc2c4`, Cloudflare Pages production 반영 — `version.json` = `b26eb3fdc2c4`(`builtAt` 2026-11-20T23:12:21Z), 루트 200, 배포 번들 `assets/index-Cj-RzYW2.js`(761.66kB)에 `enemyStrike`·`critRoll`·`dungeon-auto-skill-mask` 포함, CSS `assets/index-ZadWjGuG.css`에 `.dungeon-auto-skill-mask`·`.dungeon-auto-skill-cd` 포함 실측.
 - **검증 보강**: 신규 `tests/enemy-strike-crit.test.mjs` 3건 — ① 접촉 피해 순간 `enemy.attack`이 서고 `enemyStrike` 효과에 잃은 체력이 실리며 0.42초 뒤 0으로 돌아온다 ② `critRoll` 0/1로 치명타 유무를 고정해 1.8배 배수 확인 ③ 상한 80%.
-- **남은 장애**: 2026-11-21 09:12 KST(00:12 UTC) 기준 운영 `/api/account`·`/api/market`·`/api/dungeon`·`/api/world-boss`가 모두 `405`(빈 본문) — 무료 한도 초기화 뒤에도 Functions가 서비스되지 않아 로그인 불가. Cloudflare 대시보드(`Djin3997@gmail.com`)에서 프로젝트 설정 확인·재배포가 필요하다(보관함에 계정 없음).
+- **남은 장애**: 2026-11-21 09:12 KST(00:12 UTC) 기준 운영 `/api/account`·`/api/market`·`/api/dungeon`·`/api/world-boss`가 모두 `405`(빈 본문) — 무료 한도 초기화 뒤에도 Functions가 서비스되지 않아 로그인 불가. Cloudflare 대시보드(`계정 정보 비공개`)에서 프로젝트 설정 확인·재배포가 필요하다(보관함에 계정 없음).
 
 ## 작업 246 — 강화 `+N` 표기 통일·업그레이드 화살표 슬림 교체·공용창고 다중 선택·스킬북 균등 드롭·가방 스킬북 `×N`·`자동 강화` 활성 표시 (미리보기 2차, 2026-11-21)
 - **배경**: 미리보기(`preview/gravel-background-fks3997`)에서 사용자가 직접 인게임 테스트하며 보낸 6건. `main` 병합·운영 배포는 하지 않는다.

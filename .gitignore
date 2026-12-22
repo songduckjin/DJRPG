@@ -14,3 +14,15 @@ public/version.json
 # 파이썬 캐시(생성기·검수 스크립트 실행 산출물)
 __pycache__/
 *.pyc
+
+# Local data and credentials
+*.sqlite*
+*.db
+*.db-*
+*.pem
+*.key
+*.p12
+*.p8
+*.log
+*.dump
+*.sql.gz
