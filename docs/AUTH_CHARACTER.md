@@ -19,7 +19,7 @@
 ## 불변 규칙
 
 - **단일 세션**: 로그인·가입·게스트 성공마다 `assignSession`이 `session_id`를 새 `sid`로 덮는다. 다른 기기 토큰은 모든 엔드포인트에서 `401 SESSION_REPLACED`. `session_id`는 클라이언트에 내려보내지 않는다.
-- **토큰**: HMAC(`TURSO_AUTH_TOKEN` 서명 키) `{id,sid,exp}`. 클라 저장은 `localStorage djrpg.auth.token` 하나뿐. 모든 요청에 `Authorization` + `X-App-Version`.
+- **토큰**: HMAC(`TURSO_AUTH_TOKEN` 서명 전용, 원격 DB는 별도 `TURSO_DATABASE_AUTH_TOKEN` 필수) `{id,sid,exp}`. 클라 저장은 `localStorage djrpg.auth.token` 하나뿐. 모든 요청에 `Authorization` + `X-App-Version`.
 - **가입 흐름**: 가입은 아이디·비밀번호만 → `needsCharacter:true` → 로그인 화면 안 `characterStep`(닉네임·직업·성별) → `createCharacter` → 세션 갱신. 자리표시자 세이브에 `save`를 보내면 `409 CHARACTER_REQUIRED`. 게스트는 1번 캐릭터를 바로 만든다.
 - **슬롯**: 기본 3, 구매로 최대 8(`SLOT_LOCKED`). 판매 상한은 `server/endpoints/shop.mjs` `maxSlots=8`이고, 이미 9칸을 산 계정의 기존 캐릭터는 그대로 둔다(`account.mjs`의 절대 상한 9는 유지 — 슬롯 9 선택·삭제가 계속 된다). 캐릭터 삭제는 현재 캐릭터 제외·이름 확인 뒤 소유권을 `consumed`로 전환한다. 삭제 확인은 **게임 모달**(iOS 시스템 `prompt`/`confirm` 금지).
 - **캐릭터 카드 = 이름·직업 + 하단 배지(Lv·층·전투력)**: 카드 정보줄에는 `이름 · 직업`만 두고, 레벨·층과 전투력은 카드 폭을 채우는 하단 띠(`.character-power`)에 `Lv.47 · 32층` + `⚔ 12,480` 한 줄로 둔다. 펼친 카드에서도 이 띠는 `선택`·`방치`·`삭제` 바로 위에 남는다(`.character-slot.focused .character-select { flex: 1 1 auto }`).
